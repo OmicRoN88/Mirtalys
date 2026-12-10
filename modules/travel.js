@@ -6,8 +6,7 @@
    Правки сборки (накопленный пакет):
    - свитки не зависят от spells-data.js: выпадает только круг,
      заклинание Мастер и игроки подбирают вручную;
-   - описания событий чистые: без номера, без повтора названия
-     (заданы явно в CLEAN_DESCS — без авторегулярок);
+   - описания событий чистые: без номера, без повтора названия;
    - справочные таблицы (лут, погода, катаклизмы, бонус ПО)
      в интерфейс не выводятся — только сгенерированный результат;
    - строка «Когда раскрывается» не выводится;
@@ -16,9 +15,12 @@
      количество Case 1/2/3 -> 1к4 / 1к4+1 / 1к4+2 по парам тиров;
    - монеты с множителем «х 100» корректно считаются;
    - особые погоды не дублируют свой текст;
-   - предметы: сначала 1к4 на категорию (доспехи/оружие/снаряжение/
-     инструменты), затем количество по тиру (1/2/3) — по Excel «кол-во»;
-   - торговец: чистое описание + строка с выпавшим торговцем.
+   - произведения искусства и драгоценные камни — с ценой
+     («Название — 25 зм» и т. п.);
+   - предметы лута: категория (доспехи/оружие/снаряжение/инструменты)
+     выбирается броском 1к4, все предметы — из выпавшей категории;
+   - монеты: количество «3» (цифра без кубика) парсится корректно;
+   - торговец, ловушка и патруль врагов: без подводок, сразу результат.
    ============================================================ */
 
 import { $, state } from './core.js';
@@ -78,6 +80,7 @@ export function generateEvent(tier, regionMod, regionName = null, season = null,
       roll,
       name: event.name,
       difficulty: 0,
+      desc: event.desc,
       double: true,
       events: [
         generateEvent(tierNum, regionMod, regionName, season, depth + 1),
@@ -173,14 +176,6 @@ function generateCataclysm(regionName, seasonName) {
    ГЕНЕРАЦИЯ ЛУТА
    Бросок 1к12 = тип лута (LOOT_TABLE); тир задаёт ценность/количество
    (пары тиров: 1-2 / 3-4 / 5-6). Свитки — только круг, без spells-data.js.
-   Количества и таблицы берутся из LOOT_TABLE (Excel «кол-во»):
-   - камни: 1 шт. из таблицы по цене (10/50/100 зм);
-   - произведения: 1 х ART1 / 3 х ART1 / 1 х ART2;
-   - маг. предметы: 1 обычный / 1 необычный / 1 редкий;
-   - монеты: 1 х COINS1 / 3 х COINS1 / 1 х COINS2;
-   - предметы: 1к4 категория (доспехи/оружие/снаряжение/инструменты),
-     затем 1/2/3 предмета из выпавшей категории;
-   - безделушки: 1к4 / 1к4+1 / 1к4+2.
    ============================================================ */
 
 function tierPairIndex(tier) {
@@ -203,14 +198,6 @@ function trinketCountExpr(tier) {
   return ['1к4', '1к4+1', '1к4+2'][tierPairIndex(tier)];
 }
 
-// Количество из данных: кубик («2к6»), число («3») или запасная 1
-function parseCount(raw) {
-  const byDice = rollFromExpression(String(raw || ''));
-  if (byDice) return byDice;
-  const asInt = parseInt(String(raw), 10);
-  return Number.isInteger(asInt) && asInt > 0 ? asInt : 1;
-}
-
 // «4к6 х 100 меди» -> «1400 меди», «3к6 золота» -> «12 золота»
 function rollCoinRow(rows) {
   const row = randomFrom(rows);
@@ -226,6 +213,13 @@ function rollCoinRow(rows) {
     suffix = suffix.slice(mult[0].length).trim();
   }
   return `${amount} ${suffix}`.trim();
+}
+
+// Цена драгоценных камней: таблица GEMS1 -> 10 зм, GEMS2 -> 50 зм, GEMS3 -> 100 зм
+function gemPriceByKey(key) {
+  const m = String(key).match(/gems\s*(\d)/i);
+  if (!m) return null;
+  return ['10 зм', '50 зм', '100 зм'][parseInt(m[1], 10) - 1] || null;
 }
 
 export function generateLoot(tier) {
@@ -245,32 +239,38 @@ export function generateLoot(tier) {
       level: lvl === 0 ? 'Заговор' : `${lvl} круг`
     });
   } else if (key === 'COINS1' || key === 'COINS2') {
-    // Тиры 1-2: 1 бросок варианта 1; 3-4: 3 броска варианта 1; 5-6: 1 вариант 2
-    count = parseCount(cell.count);
+    // «3» — просто цифра без кубика: парсим как целое
+    count = rollFromExpression(cell.count) || parseInt(cell.count, 10) || 1;
     for (let i = 0; i < count; i++) items.push(rollCoinRow(tables[key]));
   } else {
     const raw = String(cell.count || '');
-    if (/case/i.test(raw)) {
-      // Безделушки: «Case 1/2/3» из Excel -> 1к4 / 1к4+1 / 1к4+2 по парам тиров
-      count = rollFromExpression(trinketCountExpr(tier));
-      const pool = tables[key] || [];
-      for (let i = 0; i < count; i++) {
-        const it = randomFrom(pool);
-        items.push(it === undefined ? 'Безделушка (таблица пуста)' : it);
-      }
-    } else {
-      count = parseCount(raw);
-      let pool = tables[key] || [];
-      if (key === 'EQUIPMENT') {
-        // Сначала 1к4 на категорию: 1-доспехи, 2-оружие, 3-снаряжение, 4-инструменты,
-        // затем count предметов из выпавшей категории (Excel «кол-во», п.6)
-        const category = ['Доспех', 'Оружие', 'Снаряжение', 'Инструменты'][rollDie(4) - 1];
-        const byCat = pool.filter(it => it.type === category);
-        if (byCat.length) pool = byCat;
-      }
-      for (let i = 0; i < count; i++) {
-        const it = randomFrom(pool);
-        items.push(it === undefined ? 'Предмет (таблица пуста)' : it);
+    if (/case/i.test(raw)) count = rollFromExpression(trinketCountExpr(tier));
+    else {
+      count = rollFromExpression(raw);
+      if (!count) count = parseInt(raw, 10) || 1;
+    }
+    const pool = (tables[key] || []).slice();
+    let chosen = pool;
+
+    // Категорийный фильтр «Предметов» (Excel: 1-доспехи, 2-оружие,
+    // 3-снаряжение, 4-инструменты). Применяем к любой таблице, где
+    // у всех записей есть поле type — то есть к таблице снаряжения.
+    if (pool.length && pool.every(it => it && typeof it === 'object' && it.type)) {
+      const categories = ['Доспех', 'Оружие', 'Снаряжение', 'Инструменты'];
+      const cat = categories[rollDie(4) - 1];
+      const filtered = pool.filter(it => new RegExp('^' + cat, 'i').test(String(it.type)));
+      if (filtered.length) chosen = filtered;
+    }
+
+    const gemPrice = gemPriceByKey(key);
+
+    for (let i = 0; i < count; i++) {
+      const it = randomFrom(chosen);
+      if (it === undefined) { items.push('Предмет (таблица пуста)'); continue; }
+      if (gemPrice && typeof it === 'string' && !/зм\b/i.test(it)) {
+        items.push(`${it} — ${gemPrice}`);
+      } else {
+        items.push(it);
       }
     }
   }
@@ -279,6 +279,7 @@ export function generateLoot(tier) {
     typeRoll,
     typeName: entry.name,
     tier,
+    text: cell.text,
     count,
     items
   };
@@ -294,41 +295,33 @@ function itemLabel(it) {
 
   let label = it.name || '';
   if (it.level !== undefined) label += ` (${it.level})`;   // свитки: круг
-  if (it.stat && it.stat !== '—') label += ` — ${it.stat}`;
+  if (it.stat) label += ` — ${it.stat}`;                   // снаряжение
   if (it.prop && it.prop !== '—') label += `, ${it.prop}`;
-  if (it.price) {
-    label += /зм|стоимость/i.test(it.price) ? ` [${it.price}]` : ` [${it.price} зм]`;
-  }
+  if (it.price) label += ` [${it.price}]`;
   return label;
 }
 
 /* ============================================================
    ЧИСТЫЕ ОПИСАНИЯ СОБЫТИЙ
-   Заданы явно: без номера и без повтора названия. События с внутренней
-   генерацией описаний не выводят вообще — только свой результат.
-   (авто-срезание регэкспами убрано: \w в JS не знает кириллицы,
-   из-за чего «Препятствие» срезалось до «ствие»)
+   Срезаем ведущий номер и повтор названия из desc базы.
+   События с внутренней генерацией описаний не выводят вообще —
+   только свой результат.
    ============================================================ */
 
-const CLEAN_DESCS = {
-  1: '',   // враги: только «Бонус к ПО врагов: +N»
-  2: '',   // ценный лут: только выпавший лут
-  3: '',   // погода: только само явление
-  4: 'В этой области персонажи находят в 2 раза больше еды и воды.',
-  5: 'Персонажи натыкаются на препятствие, которое можно обойти, потратив 1 час времени, или потратить на это какие-то ресурсы и хитрости.',
-  6: 'Персонажи автоматически преуспевают в проверке «Поиск пути».',
-  7: '',   // катаклизм: только выпавший катаклизм
-  8: 'Сейчас путь чист и в этом регионе можно передвигаться в два раза быстрее.',
-  9: 'На пути персонажей — ловушка. Ниже — выпавшая ловушка.',
-  10: 'Персонажи могут наконец-то продать или купить что-то у торговца.',
-  11: 'Патруль из места интереса, куда держат путь игроки, в скрытности выдвигается на разведку.',
-  12: ''   // двойной эффект: два под-события говорят сами за себя
-};
+// Эти события описание не показывают: результат говорит сам за себя
+const ROLLS_NO_DESC = new Set([1, 2, 3, 7, 9, 10, 11, 12]);
+
+function namePrefixRegex(name) {
+  const stems = String(name).split(/\s+/).map(w => w.slice(0, 6));
+  return new RegExp('^' + stems.map(s => s + '\\w*').join('\\s+') + '\\s*', 'i');
+}
 
 function cleanDesc(event) {
-  return CLEAN_DESCS[event.roll] !== undefined
-    ? CLEAN_DESCS[event.roll]
-    : String(event.desc || '').trim();
+  if (ROLLS_NO_DESC.has(event.roll)) return '';
+  let d = String(event.desc || '').trim();
+  d = d.replace(/^\s*\d+\s*\.\s*/, '');
+  d = d.replace(namePrefixRegex(event.name), '');
+  return d.trim();
 }
 
 /* ============================================================
@@ -377,15 +370,16 @@ function formatEventHTML(event) {
   }
 
   const dcBadge = event.difficulty > 0 ? `<span class="travel-dc">СЛ ${event.difficulty}</span>` : '';
+  const desc = cleanDesc(event);
 
   let rows = '';
-  const desc = cleanDesc(event);
   if (desc) rows += `<div class="travel-row">${desc}</div>`;
   if (event.crBonus !== undefined) {
     rows += `<div class="travel-row travel-row--danger">Бонус к ПО врагов: +${event.crBonus}</div>`;
   }
   if (event.weather) {
-    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${event.weather.short}${event.weather.text ? `<br>${event.weather.text}` : ''}</div>`;
+    const w = event.weather;
+    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${w.short}${w.text && w.text !== w.short ? `<br>${w.text}` : ''}</div>`;
   }
   if (event.cataclysm) {
     rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Катаклизм:</span> ${event.cataclysm.name}<br>${event.cataclysm.text}</div>`;
