@@ -2,7 +2,8 @@
    TRAVEL.JS — Логика путешествий (Вестмарш)
    ============================================================ */
 
-import { $ } from './core.js';
+import { $, state } from './core.js';
+import { getSeason } from './date.js';
 import * as DATA from './travel-data.js';
 
 /* ============================================================
@@ -19,12 +20,15 @@ export function rollDice(count, sides) {
   return total;
 }
 
+// Понимает выражения вида: 2d6, 2d6+3, 2d6-1, 4d6 + 2 (с пробелами)
 export function rollFromExpression(expr) {
-  const match = expr.match(/(\d+)d(\d+)(?:\+(\d+))?/);
+  if (typeof expr !== 'string') return 0;
+  const compact = expr.replace(/\s+/g, '');
+  const match = compact.match(/^(\d+)d(\d+)([+-]\d+)?$/);
   if (!match) return 0;
-  const count = parseInt(match[1]);
-  const sides = parseInt(match[2]);
-  const bonus = match[3] ? parseInt(match[3]) : 0;
+  const count = parseInt(match[1], 10);
+  const sides = parseInt(match[2], 10);
+  const bonus = match[3] ? parseInt(match[3], 10) : 0;
   return rollDice(count, sides) + bonus;
 }
 
@@ -34,9 +38,19 @@ export function randomFrom(arr) {
 
 /* ============================================================
    ГЕНЕРАЦИЯ СОБЫТИЙ
+   Одна функция вместо двух: generateEvent(..., depth) работает
+   и как основное событие (depth = 0), и как под-событие
+   «Двойного эффекта» (depth > 0). Все под-события получают
+   регион и сезон — благодаря этому лут, торговцы, катаклизмы
+   и погода выпадают внутри «Двойного эффекта» так же, как и
+   при обычном броске.
    ============================================================ */
 
-export function generateEvent(tierMod, regionMod) {
+export function generateEvent(tierMod, regionMod, regionName = null, season = null, depth = 0) {
+  if (depth > DATA.CONFIG.MAX_DOUBLE_DEPTH) {
+    return { name: 'Слишком глубокая вложенность', difficulty: 0, short: 'Прекращаем броски' };
+  }
+
   const roll = rollDie(12);
   const event = DATA.EVENTS.find(e => e.roll === roll);
   if (!event) return null;
@@ -50,8 +64,8 @@ export function generateEvent(tierMod, regionMod) {
       difficulty: 0,
       double: true,
       events: [
-        generateSingleEvent(tierMod, regionMod, 1),
-        generateSingleEvent(tierMod, regionMod, 1)
+        generateEvent(tierMod, regionMod, regionName, season, depth + 1),
+        generateEvent(tierMod, regionMod, regionName, season, depth + 1)
       ]
     };
   }
@@ -61,7 +75,7 @@ export function generateEvent(tierMod, regionMod) {
       roll,
       name: 'Погода портится',
       difficulty: baseDifficulty + event.difficulty,
-      weather: generateWeather(null)
+      weather: generateWeather(season)
     };
   }
 
@@ -70,7 +84,7 @@ export function generateEvent(tierMod, regionMod) {
       roll,
       name: 'Природный катаклизм',
       difficulty: baseDifficulty + event.difficulty,
-      cataclysm: generateCataclysm(null, null)
+      cataclysm: generateCataclysm(regionName, season)
     };
   }
 
@@ -110,70 +124,17 @@ export function generateEvent(tierMod, regionMod) {
   };
 }
 
-function generateSingleEvent(tierMod, regionMod, depth) {
-  if (depth > DATA.CONFIG.MAX_DOUBLE_DEPTH) return { name: 'Слишком глубоко', difficulty: 0 };
-  const roll = rollDie(12);
-  const event = DATA.EVENTS.find(e => e.roll === roll);
-  const baseDifficulty = DATA.CONFIG.BASE_DIFFICULTY + tierMod + regionMod;
-
-  if (roll === 12) {
-    return {
-      roll,
-      name: 'Двойной эффект',
-      difficulty: 0,
-      double: true,
-      events: [
-        generateSingleEvent(tierMod, regionMod, depth + 1),
-        generateSingleEvent(tierMod, regionMod, depth + 1)
-      ]
-    };
-  }
-
-  if (roll === 3) {
-    return {
-      roll,
-      name: 'Погода портится',
-      difficulty: baseDifficulty + event.difficulty,
-      weather: generateWeather(null)
-    };
-  }
-
-  if (roll === 7) {
-    return {
-      roll,
-      name: 'Природный катаклизм',
-      difficulty: baseDifficulty + event.difficulty,
-      cataclysm: generateCataclysm(null, null)
-    };
-  }
-
-  if (roll === 9) {
-    return {
-      roll,
-      name: 'Ловушка',
-      difficulty: baseDifficulty + event.difficulty,
-      trap: randomFrom(DATA.TRAPS)
-    };
-  }
-
-  return {
-    roll,
-    name: event.name,
-    difficulty: baseDifficulty + event.difficulty,
-    short: event.short
-  };
-}
-
 /* ============================================================
    ГЕНЕРАЦИЯ ПОГОДЫ
+   season приходит из текущей даты гильдии (см. getSeason в date.js),
+   поэтому «Сезонное изменение погоды» теперь честно меняет сезоны
+   и зимой может ударить метель.
    ============================================================ */
 
 function generateWeather(season) {
   const weatherRoll = rollDie(12);
-  const weatherEvent = DATA.WEATHER_EVENTS.find(w => w.roll === weatherRoll);
-  if (!weatherEvent) return null;
 
-  if (weatherRoll >= 1 && weatherRoll <= 8) {
+  if (weatherRoll <= 8) {
     const currentSeason = season || 'Весна';
     const transitions = DATA.SEASON_TRANSITIONS[currentSeason] || DATA.SEASON_TRANSITIONS['Весна'];
     const newSeason = randomFrom(transitions);
@@ -210,23 +171,27 @@ function generateWeather(season) {
 
 /* ============================================================
    ГЕНЕРАЦИЯ КАТАКЛИЗМОВ
+   regionName — название региона (например, «Горы»),
+   seasonName — сезон (например, «Зима»). Катаклизмы, привязанные
+   к региону/сезону, теперь реально выпадают: в горах — лавовые
+   бомбы и пирокластический поток, на болоте — болотный газ и т.д.
    ============================================================ */
 
-function generateCataclysm(region, season) {
-  const maxAttempts = 100;
-  let attempts = 0;
-  while (attempts < maxAttempts) {
-    attempts++;
+function generateCataclysm(regionName, seasonName) {
+  const maxAttempts = 200;
+  for (let attempts = 0; attempts < maxAttempts; attempts++) {
     const roll = rollDie(23);
     const c = DATA.CATACLYSMS.find(x => x.roll === roll);
     if (!c) continue;
-    if (c.region && region && c.region !== region) continue;
-    if (c.region && !region) continue;
-    if (c.season && season && c.season !== season) continue;
-    if (c.season && !season) continue;
+    // Общий катаклизм (без привязки) проходит всегда;
+    // привязанный — только если совпал регион и сезон
+    if (c.region && c.region !== regionName) continue;
+    if (c.season && c.season !== seasonName) continue;
     return c;
   }
-  return DATA.CATACLYSMS[0];
+  // Страховка: берем случайный катаклизм без привязки к региону
+  const common = DATA.CATACLYSMS.filter(c => !c.region && !c.season);
+  return common.length ? randomFrom(common) : DATA.CATACLYSMS[0];
 }
 
 /* ============================================================
@@ -296,6 +261,19 @@ function randomVendor() {
   return randomFrom(vendors);
 }
 
+// Красивое название предмета лута в зависимости от типа записи
+function itemLabel(it) {
+  if (typeof it === 'string') return it;
+  if (!it || typeof it !== 'object') return String(it);
+
+  let label = it.name || '';
+  if (it.level) label = `${it.level}: ${label}`;      // свитки
+  if (it.stat) label += ` (${it.stat})`;              // снаряжение
+  if (it.prop && it.prop !== '—') label += ` — ${it.prop}`;
+  if (it.price) label += ` [${it.price}]`;            // маг. предметы
+  return label;
+}
+
 /* ============================================================
    ИНТЕРФЕЙС (ОТРИСОВКА)
    ============================================================ */
@@ -306,11 +284,10 @@ export function renderTravel() {
   const tierSel = $('travel-tier');
   if (!regionSel || !tierSel) return;
 
-  // Если ещё не заполнены — заполняем
   if (regionSel.options.length === 0) {
     DATA.REGIONS.forEach(r => {
       const opt = document.createElement('option');
-      opt.value = r.difficulty;
+      opt.value = r.id; // в value — id региона, сложность достанем по нему
       opt.textContent = r.name;
       regionSel.appendChild(opt);
     });
@@ -328,52 +305,60 @@ export function renderTravel() {
 function formatEventHTML(event) {
   if (!event) return '';
 
-  let html = '';
-
+  // «Двойной эффект»: заголовок + вложенные события
   if (event.double) {
-    html += `<div class="mission-detail"><b>Двойной эффект!</b> Бросаем дважды:</div>`;
+    let html = `
+      <div class="travel-event travel-double">
+        <div class="travel-head">
+          <span class="travel-name">${event.name}</span>
+        </div>
+        <div class="travel-meta">Бросаем дважды:</div>`;
     event.events.forEach((e, i) => {
-      html += `<div style="margin-left: 10px; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--border);">
-        <div class="mission-detail"><b>${i+1}.</b> ${e.name}</div>
-        ${e.weather ? `<div class="mission-detail" style="color: var(--warning);">${e.weather.short}</div>` : ''}
-        ${e.cataclysm ? `<div class="mission-detail" style="color: var(--error);">${e.cataclysm.name}: ${e.cataclysm.short}</div>` : ''}
-        ${e.trap ? `<div class="mission-detail" style="color: var(--error);">Ловушка: ${e.trap.name} (${e.trap.short})</div>` : ''}
-        ${e.short && !e.weather && !e.cataclysm && !e.trap ? `<div class="mission-detail">${e.short}</div>` : ''}
-      </div>`;
+      html += `<div class="travel-sub">${formatEventHTML(e)}</div>`;
     });
+    html += `</div>`;
     return html;
   }
 
-  html += `<div class="mission-detail"><b>Событие:</b> ${event.name}</div>`;
+  const dcBadge = event.difficulty > 0 ? `<span class="travel-dc">СЛ ${event.difficulty}</span>` : '';
+
+  let rows = '';
 
   if (event.weather) {
-    html += `<div class="mission-detail"><b>Погода:</b> ${event.weather.short}</div>`;
+    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${event.weather.short}</div>`;
   }
   if (event.cataclysm) {
-    html += `<div class="mission-detail"><b>Катаклизм:</b> ${event.cataclysm.name} — ${event.cataclysm.short}</div>`;
+    rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Катаклизм:</span> ${event.cataclysm.name} — ${event.cataclysm.short}</div>`;
   }
   if (event.trap) {
-    html += `<div class="mission-detail"><b>Ловушка:</b> ${event.trap.name} — ${event.trap.short}</div>`;
+    rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Ловушка:</span> ${event.trap.name} — ${event.trap.short}</div>`;
   }
   if (event.vendor) {
-    html += `<div class="mission-detail"><b>Торговец:</b> ${event.vendor}</div>`;
+    rows += `<div class="travel-row"><span class="travel-label">Торговец:</span> ${event.vendor} — можно купить или продать снаряжение</div>`;
   }
-  if (event.short) {
-    html += `<div class="mission-detail">${event.short}</div>`;
+  if (event.short && !event.weather && !event.cataclysm && !event.trap) {
+    rows += `<div class="travel-row">${event.short}</div>`;
   }
 
   if (event.treasure) {
-    html += `<div class="mission-detail" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);">
-      <b>Сокровище:</b> ${event.treasure.result} ${event.treasure.description} (x${event.treasure.count})
-    </div>`;
+    rows += `
+      <div class="travel-row travel-row--loot">
+        <span class="travel-label">Сокровище (Тир ${event.treasure.tier}):</span>
+        ${event.treasure.result} ${event.treasure.description}
+        <div class="travel-loot-list">`;
     event.treasure.items.forEach(it => {
-      const label = typeof it === 'string' ? it : it.name;
-      const extra = (typeof it === 'object' && it.prop) ? ` — ${it.prop}` : '';
-      html += `<div class="mission-detail" style="color: var(--gold);">• ${label}${extra}</div>`;
+      rows += `<div class="travel-loot-item">• ${itemLabel(it)}</div>`;
     });
+    rows += `</div></div>`;
   }
 
-  return html;
+  return `
+    <div class="travel-event">
+      <div class="travel-head">
+        <span class="travel-name">${event.name}</span>${dcBadge}
+      </div>
+      ${rows ? `<div class="travel-body">${rows}</div>` : ''}
+    </div>`;
 }
 
 export function triggerTravelEvent() {
@@ -382,13 +367,16 @@ export function triggerTravelEvent() {
   const resultEl = $('travel-result');
   if (!regionSel || !tierSel || !resultEl) return;
 
+  const regionId = regionSel.value;
+  const region = DATA.REGIONS.find(r => r.id === regionId) || DATA.REGIONS[0];
   const tierMod = parseInt(tierSel.value, 10) || 1;
-  const regionMod = parseInt(regionSel.value, 10) || 1;
+  const season = getSeason(state.date.month);
 
-  const event = generateEvent(tierMod, regionMod);
+  const event = generateEvent(tierMod, region.difficulty, region.name, season);
 
+  const meta = `<div class="travel-meta-top">Регион: <b>${region.name}</b> · Сезон: <b>${season}</b> · Тир: <b>${tierMod}</b></div>`;
   resultEl.style.display = 'block';
-  resultEl.innerHTML = formatEventHTML(event);
+  resultEl.innerHTML = meta + formatEventHTML(event);
 }
 
 /* ============================================================
