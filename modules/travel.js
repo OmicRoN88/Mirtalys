@@ -1,23 +1,20 @@
 /* ============================================================
    TRAVEL.JS — Логика путешествий (Вестмарш)
-   Переписано под новую базу travel-data.js (Pars.xlsx + «Вестмарш.pdf»).
    СЛ события = 8 + сложность региона + сложность тира + бонус события.
    Успех/провал в коде не бросается — решение за Мастером.
 
-   Отличия от исходной версии (сводка правок):
-   - импорт spells-data.js убран: свитки показываются только кругом
-     (Заговор / 1–6 круг), конкретное заклинание Мастер и игроки
-     подбирают вручную (dnd.su / TTG Club);
-   - описания событий больше не дублируют название и порядковый номер
-     («5. Препятствие Персонажи натыкаются…» → «Персонажи натыкаются…»);
-   - строка «Когда раскрывается» не выводится вовсе;
-   - справочные таблицы (лут, погода, ловушки) в интерфейс не выводятся —
-     вместо них сразу итоговый результат события;
-   - «Погода портится» не печатает подводку: сразу явление и его текст;
-   - особая погода не дублирует свой текст;
-   - безделушки: ключ tblTrinkets нормализуется в TRINKETS, а количества
-     «Case 1/2/3» превращаются в 1к4 / 1к4+1 / 1к4+2 по парам тиров;
-   - монеты: множитель «4к6 х 100 меди» распарсивается корректно.
+   Правки сборки (накопленный пакет):
+   - свитки не зависят от spells-data.js: выпадает только круг,
+     заклинание Мастер и игроки подбирают вручную;
+   - описания событий чистые: без номера, без повтора названия;
+   - справочные таблицы (лут, погода, катаклизмы, бонус ПО)
+     в интерфейс не выводятся — только сгенерированный результат;
+   - строка «Когда раскрывается» не выводится;
+   - событие «Враги этой местности»: только «Бонус к ПО врагов: +N»;
+   - безделушки: ключ tblTrinkets нормализуется в TRINKETS,
+     количество Case 1/2/3 -> 1к4 / 1к4+1 / 1к4+2 по парам тиров;
+   - монеты с множителем «х 100» корректно считаются;
+   - особые погоды не дублируют свой текст.
    ============================================================ */
 
 import { $, state } from './core.js';
@@ -49,41 +46,9 @@ export function rollFromExpression(expr) {
 }
 
 export function randomFrom(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-/* ============================================================
-   ОЧИСТКА ОПИСАНИЙ СОБЫТИЙ
-   В базе desc события начинается с номера и повтора названия
-   («5. Препятствие Персонажи натыкаются…») — для вывода это лишнее:
-   название уже показано в шапке события.
-   ============================================================ */
-
-// События, у которых подводка не нужна: итог (лут/погода/ловушка и т. д.)
-// выводится отдельным блоком, а базовое desc — это справочная таблица.
-const NO_INTRO_ROLLS = new Set([2, 3, 7, 9, 10]);
-
-function cleanDesc(desc, name) {
-  let s = String(desc || '').trim();
-  s = s.replace(/^\s*\d+\s*[.)]\s*/, '').trim();
-  if (!s || !name) return s;
-
-  // Срезаем начало, совпадающее с названием (и близкие варианты,
-  // вроде «Патруль врага» при названии «Патруль врагов»).
-  const nameWords = name.split(/\s+/);
-  const words = s.split(/\s+/);
-  let i = 0;
-  while (i < words.length && i < nameWords.length) {
-    const w = words[i].replace(/[.,:;!«»"']/g, '');
-    const nw = nameWords[i].replace(/[.,:;!«»"']/g, '');
-    const similar = w === nw ||
-      (w.length >= 3 && nw.length >= 3 &&
-       (w.startsWith(nw.slice(0, nw.length - 1)) ||
-        nw.startsWith(w.slice(0, w.length - 1))));
-    if (similar) i++; else break;
-  }
-  if (i > 0 && i < words.length) return words.slice(i).join(' ');
-  return s;
+  return Array.isArray(arr) && arr.length
+    ? arr[Math.floor(Math.random() * arr.length)]
+    : undefined;
 }
 
 /* ============================================================
@@ -94,7 +59,7 @@ function cleanDesc(desc, name) {
 
 export function generateEvent(tier, regionMod, regionName = null, season = null, depth = 0) {
   if (depth > DATA.CONFIG.MAX_DOUBLE_DEPTH) {
-    return { name: 'Слишком глубокая вложенность', difficulty: 0, desc: 'Прекращаем броски' };
+    return { roll: 0, name: 'Слишком глубокая вложенность', difficulty: 0, desc: 'Прекращаем броски' };
   }
 
   const tierNum = Math.min(DATA.CONFIG.TIER_MAX, Math.max(DATA.CONFIG.TIER_MIN, tier));
@@ -109,7 +74,7 @@ export function generateEvent(tier, regionMod, regionName = null, season = null,
       roll,
       name: event.name,
       difficulty: 0,
-      desc: '',
+      desc: event.desc,
       double: true,
       events: [
         generateEvent(tierNum, regionMod, regionName, season, depth + 1),
@@ -122,7 +87,7 @@ export function generateEvent(tier, regionMod, regionName = null, season = null,
     roll,
     name: event.name,
     difficulty: dc,
-    desc: NO_INTRO_ROLLS.has(roll) ? '' : cleanDesc(event.desc, event.name)
+    desc: event.desc
   };
 
   if (roll === 1 || roll === 11) {
@@ -175,11 +140,11 @@ function generateWeather(season) {
     };
   }
 
-  const specialName = DATA.WEATHER_TABLE.find(w => w.roll === weatherRoll).name;
-  const variants = DATA.SPECIAL_WEATHER[specialName];
+  const special = DATA.WEATHER_TABLE.find(w => w.roll === weatherRoll);
+  const variants = DATA.SPECIAL_WEATHER[special.name];
   const variant = randomFrom(variants);
-  // short = название явления, text = описание эффекта: дублей нет
-  return { roll: weatherRoll, type: specialName, short: specialName, text: variant.text };
+  // short — название, text — описание (выводится один раз, без дублей)
+  return { roll: weatherRoll, type: special.name, short: special.name, text: variant ? variant.text : '' };
 }
 
 /* ============================================================
@@ -204,68 +169,76 @@ function generateCataclysm(regionName, seasonName) {
 /* ============================================================
    ГЕНЕРАЦИЯ ЛУТА
    Бросок 1к12 = тип лута (LOOT_TABLE); тир задаёт ценность/количество
-   (пары тиров: 1-2 / 3-4 / 5-6). Свитки показываются только кругом —
-   заклинание Мастер и игроки подбирают вручную.
+   (пары тиров: 1-2 / 3-4 / 5-6). Свитки — только круг, без spells-data.js.
    ============================================================ */
 
 function tierPairIndex(tier) {
   return tier <= 2 ? 0 : tier <= 4 ? 1 : 2;
 }
 
-// Имена таблиц в LOOT_TABLE могут не совпадать с ключами SUBTABLES
-// (например, tblTrinkets → TRINKETS). Нормализуем.
-function resolveTableKey(name) {
-  if (!name) return null;
-  if (DATA.SUBTABLES[name]) return name;
-  const upper = String(name).toUpperCase();
-  if (DATA.SUBTABLES[upper]) return upper;
-  const stripped = upper.replace(/^TBL/, '');
-  if (DATA.SUBTABLES[stripped]) return stripped;
-  return null;
+// Ключи таблиц нормализуем: в данных встречаются и «tblTrinkets», и «TRINKETS»
+function normalizeSubKey(sub) {
+  if (!sub) return '';
+  const key = String(sub);
+  if (DATA.SUBTABLES[key]) return key;
+  // «tblTrinkets» -> «TRINKETS»: срезаем префикс и ищем без учёта регистра
+  const stripped = key.replace(/^tbl/i, '');
+  const found = Object.keys(DATA.SUBTABLES).find(k => k.toLowerCase() === stripped.toLowerCase());
+  return found || key;
 }
 
-// Количества из базы: «1», «3», выражения «1к4+1», а для безделушек —
-// «Case 1/2/3», которые соответствуют парам тиров (1-2 / 3-4 / 5-6).
-function rollCount(expr, tier) {
-  const s = String(expr || '').trim();
-  const caseMatch = s.match(/^Case\s*(\d+)$/i);
-  if (caseMatch) {
-    const pairExpr = tier <= 2 ? '1к4' : tier <= 4 ? '1к4+1' : '1к4+2';
-    return rollFromExpression(pairExpr);
+// Количества безделушек из Excel («Case 1/2/3») -> выражения по парам тиров
+function trinketCountExpr(tier) {
+  return ['1к4', '1к4+1', '1к4+2'][tierPairIndex(tier)];
+}
+
+// «4к6 х 100 меди» -> «1400 меди», «3к6 золота» -> «12 золота»
+function rollCoinRow(rows) {
+  const row = randomFrom(rows);
+  if (!row) return 'Монеты (строка таблицы не найдена)';
+  const expr = typeof row === 'string' ? row : (row.expr || row.text || '');
+  const match = String(expr).match(/(\d+\s*[кdD]\s*\d+)\s*(.*)$/);
+  if (!match) return String(expr);
+  let amount = rollFromExpression(match[1]);
+  let suffix = match[2].trim();
+  const mult = suffix.match(/^[хxX×]\s*(\d+)/);
+  if (mult) {
+    amount *= parseInt(mult[1], 10);
+    suffix = suffix.slice(mult[0].length).trim();
   }
-  return rollFromExpression(s) || 1;
+  return `${amount} ${suffix}`.trim();
 }
 
-function generateLoot(tier) {
+export function generateLoot(tier) {
   const typeRoll = rollDie(12);
   const entry = DATA.LOOT_TABLE.find(l => l.roll === typeRoll) || DATA.LOOT_TABLE[0];
   const cell = entry.tiers.find(t => t.tier === tier) || entry.tiers[entry.tiers.length - 1];
+  const key = normalizeSubKey(cell.sub);
+  const tables = DATA.SUBTABLES;
   const items = [];
+  let count = 1;
 
-  const count = rollCount(cell.count, tier);
-
-  if (cell.sub === 'SCROLLS') {
+  if (key === 'SCROLLS') {
     const group = DATA.SCROLL_GROUPS[tierPairIndex(tier)];
-    const lvl = group.min + rollDie(group.max - group.min + 1) - 1;
-    items.push({ name: 'Свиток заклинаний', level: lvl === 0 ? 'Заговор' : `${lvl} круг` });
+    const lvl = rollDie(group.max - group.min + 1) + group.min - 1;
+    items.push({
+      name: 'Свиток заклинаний',
+      level: lvl === 0 ? 'Заговор' : `${lvl} круг`
+    });
+  } else if (key === 'COINS1' || key === 'COINS2') {
+    count = rollFromExpression(cell.count) || 1;
+    for (let i = 0; i < count; i++) items.push(rollCoinRow(tables[key]));
   } else {
-    const key = resolveTableKey(cell.sub);
-    const pool = key ? DATA.SUBTABLES[key] : [];
-
-    if (cell.sub === 'COINS1' || cell.sub === 'COINS2') {
-      for (let i = 0; i < count; i++) {
-        const row = randomFrom(pool);
-        const m = (row.expr || '').match(/^(\d+[кdDкdD]\d+)\s*(?:[×xХх]\s*(\d+))?\s*(.*)$/);
-        const coinName = m && m[3] ? m[3].trim() : (row.expr || '');
-        if (m && m[1]) {
-          const mult = m[2] ? parseInt(m[2], 10) : 1;
-          items.push(`${rollFromExpression(m[1]) * mult} ${coinName}`.trim());
-        } else {
-          items.push(coinName);
-        }
-      }
-    } else {
-      for (let i = 0; i < count; i++) items.push(randomFrom(pool));
+    const raw = String(cell.count || '');
+    if (/case/i.test(raw)) count = rollFromExpression(trinketCountExpr(tier));
+    else {
+      count = rollFromExpression(raw);
+      if (!count) count = parseInt(raw, 10) || 1;
+    }
+    const pool = tables[key] || [];
+    for (let i = 0; i < count; i++) {
+      const it = randomFrom(pool);
+      items.push(it === undefined ? 'Предмет (таблица пуста)' : it);
     }
   }
 
@@ -273,8 +246,7 @@ function generateLoot(tier) {
     typeRoll,
     typeName: entry.name,
     tier,
-    // «ОП 0 - 4» у монет — служебная пометка мастера, игрокам не нужна
-    text: cell.sub === 'COINS1' || cell.sub === 'COINS2' ? '' : (cell.text || ''),
+    text: cell.text,
     count,
     items
   };
@@ -289,11 +261,39 @@ function itemLabel(it) {
   if (!it || typeof it !== 'object') return String(it);
 
   let label = it.name || '';
-  if (it.level !== undefined) label += ` (${it.level})`;   // свитки
+  if (it.level !== undefined) label += ` (${it.level})`;   // свитки: круг
   if (it.stat) label += ` — ${it.stat}`;                   // снаряжение
   if (it.prop && it.prop !== '—') label += `, ${it.prop}`;
   if (it.price) label += ` [${it.price}]`;
   return label;
+}
+
+/* ============================================================
+   ЧИСТЫЕ ОПИСАНИЯ СОБЫТИЙ
+   Срезаем ведущий номер и повтор названия из desc базы.
+   События с внутренней генерацией описаний не выводят вообще —
+   только свой результат.
+   ============================================================ */
+
+// Эти события описание не показывают: результат говорит сам за себя
+const ROLLS_NO_DESC = new Set([1, 2, 3, 7, 12]);
+// Короткие описания взамен устаревших текстов базы
+const SHORT_DESCS = {
+  9: 'На пути персонажей — ловушка. Ниже — выпавшая ловушка.'
+};
+
+function namePrefixRegex(name) {
+  const stems = String(name).split(/\s+/).map(w => w.slice(0, 6));
+  return new RegExp('^' + stems.map(s => s + '\\w*').join('\\s+') + '\\s*', 'i');
+}
+
+function cleanDesc(event) {
+  if (SHORT_DESCS[event.roll] !== undefined) return SHORT_DESCS[event.roll];
+  if (ROLLS_NO_DESC.has(event.roll)) return '';
+  let d = String(event.desc || '').trim();
+  d = d.replace(/^\s*\d+\s*\.\s*/, '');
+  d = d.replace(namePrefixRegex(event.name), '');
+  return d.trim();
 }
 
 /* ============================================================
@@ -342,18 +342,16 @@ function formatEventHTML(event) {
   }
 
   const dcBadge = event.difficulty > 0 ? `<span class="travel-dc">СЛ ${event.difficulty}</span>` : '';
+  const desc = cleanDesc(event);
 
   let rows = '';
-  if (event.desc) {
-    rows += `<div class="travel-row">${event.desc}</div>`;
-  }
+  if (desc) rows += `<div class="travel-row">${desc}</div>`;
   if (event.crBonus !== undefined) {
     rows += `<div class="travel-row travel-row--danger">Бонус к ПО врагов: +${event.crBonus}</div>`;
   }
   if (event.weather) {
-    const text = (event.weather.text && event.weather.text !== event.weather.short)
-      ? `<br>${event.weather.text}` : '';
-    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${event.weather.short}${text}</div>`;
+    const w = event.weather;
+    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${w.short}${w.text && w.text !== w.short ? `<br>${w.text}` : ''}</div>`;
   }
   if (event.cataclysm) {
     rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Катаклизм:</span> ${event.cataclysm.name}<br>${event.cataclysm.text}</div>`;
@@ -362,14 +360,13 @@ function formatEventHTML(event) {
     rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Ловушка:</span> ${event.trap.name}<br>${event.trap.text}</div>`;
   }
   if (event.vendor) {
-    rows += `<div class="travel-row"><span class="travel-label">Торговец:</span> ${event.vendor} — можно купить или продать снаряжение</div>`;
+    rows += `<div class="travel-row"><span class="travel-label">Торговец:</span> ${event.vendor}</div>`;
   }
 
   if (event.treasure) {
     rows += `
       <div class="travel-row travel-row--loot">
         <span class="travel-label">Сокровище (${event.treasure.typeName}, Тир ${event.treasure.tier}):</span>
-        ${event.treasure.text || ''}
         <div class="travel-loot-list">`;
     event.treasure.items.forEach(it => {
       rows += `<div class="travel-loot-item">• ${itemLabel(it)}</div>`;
