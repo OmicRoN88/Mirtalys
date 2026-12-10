@@ -8,7 +8,6 @@
 import { $, state } from './core.js';
 import { getSeason } from './date.js';
 import * as DATA from './travel-data.js';
-import { randomScroll } from './spells-data.js';
 
 /* ============================================================
    БРОСКИ КУБИКОВ
@@ -157,7 +156,9 @@ function generateCataclysm(regionName, seasonName) {
 /* ============================================================
    ГЕНЕРАЦИЯ ЛУТА
    Бросок 1к12 = тип лута (LOOT_TABLE); тир задаёт ценность/количество
-   (пары тиров: 1-2 / 3-4 / 5-6). Свитки тянутся из spells-data.js.
+   (пары тиров: 1-2 / 3-4 / 5-6). Свиток выпадает как случайный круг в
+   диапазоне своей группы; конкретное заклинание Мастер и игроки
+   подбирают вручную (например, по dnd.su или TTG Club).
    ============================================================ */
 
 function tierPairIndex(tier) {
@@ -175,11 +176,10 @@ function generateLoot(tier) {
 
   if (cell.sub === 'SCROLLS') {
     const group = DATA.SCROLL_GROUPS[tierPairIndex(tier)];
-    const spell = randomScroll(group.min, group.max);
+    const level = group.min + rollDie(group.max - group.min + 1) - 1;
     items.push({
-      name: spell.name,
-      level: `${spell.level === 0 ? 'Заговор' : spell.level + ' круг'}`,
-      text: spell.text
+      name: 'Свиток заклинаний',
+      level: level === 0 ? 'Заговор' : `${level} круг`
     });
   } else if (cell.sub === 'COINS1' || cell.sub === 'COINS2') {
     const row = randomFrom(tables[cell.sub]);
