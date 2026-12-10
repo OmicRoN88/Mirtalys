@@ -16,17 +16,44 @@ export function formatDate(date) {
   return `${wd}, ${date.day} ${month}, ${date.year} год. ${hh}:${mm}`;
 }
 
+// ============================================================
+// ДЕНЬ НЕДЕЛИ
+// В мире со 30-дневными месяцами формула Зеллера (для григорианского
+// календаря) давала скачки дня недели на стыках месяцев: после
+// «воскресенья» наступала «пятница». Считаем день недели от счёта
+// дней с начала времен: смещение подобрано так, чтобы 19 февраля
+// 2926 года (старт кампании) оставался вторником, как и было.
+// ============================================================
+
+const WEEKDAY_OFFSET = 6;
+
 export function weekdayIndex(date) {
-  let y = date.year, m = date.month;
-  const d = date.day;
-  if (m < 3) { m += 12; y -= 1; }
-  const K = y % 100;
-  const J = Math.floor(y / 100);
-  let h = (d + Math.floor(13 * (m + 1) / 5) + K + Math.floor(K / 4) +
-           Math.floor(J / 4) + 5 * J) % 7;
-  const map = {0:6, 1:0, 2:1, 3:2, 4:3, 5:4, 6:5};
-  return map[h];
+  return ((absoluteDay(date) + WEEKDAY_OFFSET) % 7 + 7) % 7;
 }
+
+/* ============================================================
+   СЕЗОНЫ
+   Месяцы по григорианской схеме: декабрь-февраль — зима,
+   март-май — весна, июнь-август — лето, сентябрь-ноябрь — осень.
+   Сезон используется погодой в Путешествии и показывается в шапке.
+   ============================================================ */
+
+export const SEASON_BY_MONTH = {
+  1: 'Зима', 2: 'Зима', 3: 'Весна', 4: 'Весна', 5: 'Весна',
+  6: 'Лето', 7: 'Лето', 8: 'Лето',
+  9: 'Осень', 10: 'Осень', 11: 'Осень', 12: 'Зима'
+};
+
+export function getSeason(month) {
+  return SEASON_BY_MONTH[month] || 'Весна';
+}
+
+const SEASON_COLORS = {
+  'Зима':  '#7ec8ff',
+  'Весна': '#4ade80',
+  'Лето':  '#ffd166',
+  'Осень': '#ffb86b'
+};
 
 export function daysInMonth(month) {
   return 30;
@@ -66,8 +93,10 @@ export function nextDayMorning(date) {
 
 export function updateDateDisplay() {
   const formatted = formatDate(state.date);
-  $('topbar-date').innerHTML = formatted;
-  $('date-display-big').textContent = formatted;
+  const season = getSeason(state.date.month);
+  const seasonColor = SEASON_COLORS[season] || 'var(--text)';
+  $('topbar-date').innerHTML = `${formatted} · <strong style="color: ${seasonColor}">${season}</strong>`;
+  $('date-display-big').innerHTML = `${formatted} · <span style="color: ${seasonColor}">${season}</span>`;
 
   const startStr = `${CAMPAIGN_START.day} ${MONTHS[CAMPAIGN_START.month - 1]}, ${CAMPAIGN_START.year} года`;
   const passed = daysBetween(CAMPAIGN_START, state.date);
