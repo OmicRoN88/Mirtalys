@@ -361,14 +361,16 @@ function openDamageModal(sourceId, mode) {
          <label class="enc-dmg-check"><input type="checkbox" data-save-success="${c.id}"> Успех спасброска</label>`
       : '';
     return `
-      <label class="enc-target-row ${dead ? 'already' : ''}">
-        <input type="checkbox" data-damage-target="${c.id}" ${dead ? 'disabled' : ''}>
-        <span class="enc-target-name ${nameClass}">${escapeHtml(c.name)}</span>
-        <span class="enc-target-hp">HP ${c.hp}/${c.maxHp}</span>
-        ${thpHtml}
-        ${checkboxes}
+      <div class="enc-target-row ${dead ? 'already' : ''}">
+        <label class="enc-target-pick">
+          <input type="checkbox" data-damage-target="${c.id}" ${dead ? 'disabled' : ''}>
+          <span class="enc-target-name ${nameClass}">${escapeHtml(c.name)}</span>
+          <span class="enc-target-hp">HP ${c.hp}/${c.maxHp}</span>
+          ${thpHtml}
+        </label>
+        <span class="enc-target-checks">${checkboxes}</span>
         ${dead ? '<span class="hint">(мертв)</span>' : ''}
-      </label>
+      </div>
     `;
   }).join('');
 
