@@ -6,7 +6,8 @@
    Правки сборки (накопленный пакет):
    - свитки не зависят от spells-data.js: выпадает только круг,
      заклинание Мастер и игроки подбирают вручную;
-   - описания событий чистые: без номера, без повтора названия;
+   - описания событий чистые: без номера, без повтора названия
+     (срез названия работает и с кириллицей — без \w);
    - справочные таблицы (лут, погода, катаклизмы, бонус ПО)
      в интерфейс не выводятся — только сгенерированный результат;
    - строка «Когда раскрывается» не выводится;
@@ -215,11 +216,19 @@ function rollCoinRow(rows) {
   return `${amount} ${suffix}`.trim();
 }
 
-// Цена драгоценных камней: таблица GEMS1 -> 10 зм, GEMS2 -> 50 зм, GEMS3 -> 100 зм
+// Цена драгоценных камней: GEMS1 -> 10 зм, GEMS2 -> 50 зм, GEMS3 -> 100 зм
 function gemPriceByKey(key) {
   const m = String(key).match(/gems\s*(\d)/i);
   if (!m) return null;
   return ['10 зм', '50 зм', '100 зм'][parseInt(m[1], 10) - 1] || null;
+}
+
+// Цена произведений искусства: ART1 -> 25 зм, ART2 -> 250 зм
+// (количество предметов задаётся таблицей: 1 / 3 / 1)
+function artPriceByKey(key) {
+  const m = String(key).match(/art\s*(\d)/i);
+  if (!m) return null;
+  return parseInt(m[1], 10) === 2 ? '250 зм' : '25 зм';
 }
 
 export function generateLoot(tier) {
@@ -262,13 +271,14 @@ export function generateLoot(tier) {
       if (filtered.length) chosen = filtered;
     }
 
-    const gemPrice = gemPriceByKey(key);
+    const autoPrice = gemPriceByKey(key) || artPriceByKey(key);
 
     for (let i = 0; i < count; i++) {
       const it = randomFrom(chosen);
       if (it === undefined) { items.push('Предмет (таблица пуста)'); continue; }
-      if (gemPrice && typeof it === 'string' && !/зм\b/i.test(it)) {
-        items.push(`${it} — ${gemPrice}`);
+      // Камни и произведения искусства: добавляем цену, если её ещё нет в названии
+      if (autoPrice && typeof it === 'string' && !/зм\b/i.test(it)) {
+        items.push(`${it} — ${autoPrice}`);
       } else {
         items.push(it);
       }
@@ -311,12 +321,15 @@ function itemLabel(it) {
 // Эти события описание не показывают: результат говорит сам за себя
 const ROLLS_NO_DESC = new Set([1, 2, 3, 7, 9, 10, 11, 12]);
 
+// ВАЖНО: кириллица не входит в \w, поэтому суффиксы слова добираем
+// явно через [а-яё]* — иначе от «Знание маршрута» остаётся «та».
 function namePrefixRegex(name) {
   const stems = String(name).split(/\s+/).map(w => w.slice(0, 6));
-  return new RegExp('^' + stems.map(s => s + '\\w*').join('\\s+') + '\\s*', 'i');
+  return new RegExp('^' + stems.map(s => s + '[а-яё]*').join('\\s+') + '[\\s,.:;—–-]*', 'i');
 }
 
-function cleanDesc(event) {
+// Экспортируется только для тестов; на сайте используется внутри модуля
+export function cleanDesc(event) {
   if (ROLLS_NO_DESC.has(event.roll)) return '';
   let d = String(event.desc || '').trim();
   d = d.replace(/^\s*\d+\s*\.\s*/, '');
