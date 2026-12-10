@@ -1006,6 +1006,79 @@ button.warn:hover { background: #d08030; }
   font-style: italic;
 }
 
+/* ---------- Список целей урона / исцеления ---------- */
+
+.enc-target-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.enc-target-row:hover { background: #2e2e44; }
+.enc-target-row.already { opacity: 0.5; }
+.enc-target-row input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
+
+.enc-target-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* Имя: крупное, игроки зелёным, враги красным */
+.enc-target-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.enc-target-player { color: var(--success); }
+.enc-target-enemy  { color: var(--error); }
+
+/* ХП: крупное, белое */
+.enc-target-hp {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+/* THP: мелкое, серое */
+.enc-target-thp {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* Галочки сопротивления и спасброска */
+.enc-target-checks {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.enc-dmg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.enc-dmg-check:hover { color: var(--text); }
+.enc-dmg-check input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
+
+
 /* ============================================================
    ЛОГИ БОЯ
    ============================================================ */
