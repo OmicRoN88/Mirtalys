@@ -1134,6 +1134,85 @@ button.warn:hover { background: #d08030; }
   flex-wrap: wrap;
 }
 
+/* ---------- Путешествие: результат броска ---------- */
+
+.travel-meta-top {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+}
+.travel-meta-top b { color: var(--text); }
+
+.travel-event {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.travel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.travel-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.travel-dc {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.travel-meta {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.travel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.travel-row {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+.travel-label {
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 4px;
+}
+.travel-row--warn   { border-left-color: var(--warning); }
+.travel-row--danger { border-left-color: var(--error); }
+.travel-row--loot   { border-left-color: var(--gold); }
+
+.travel-loot-list {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.travel-loot-item { color: var(--gold); }
+
+.travel-double .travel-sub { margin-top: 10px; }
+.travel-sub .travel-event { background: var(--panel); }
+
+
 /* ============================================================
    АДАПТИВНОСТЬ
    ============================================================ */
