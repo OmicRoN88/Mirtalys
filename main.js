@@ -45,6 +45,10 @@ import {
   renderEncounter, initEncounterHandlers
 } from './modules/encounter.js';
 
+import {
+  initReferenceHandlers
+} from './modules/reference.js';
+
 window.__renderBank = renderBank;
 window.__renderExpenseInfo = renderExpenseInfo;
 window.__renderMissions = renderMissions;
@@ -112,6 +116,7 @@ initStoilaHandlers();
 initPersonajHandlers();
 initTravelHandlers();
 initEncounterHandlers();
+initReferenceHandlers();
 
 updateDateDisplay();
 renderHeader();
