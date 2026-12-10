@@ -40,10 +40,6 @@ function isDead(c) { return c.status === 'dead'; }
 function isUnconscious(c) { return c.status === 'unconscious'; }
 function isStable(c) { return c.status === 'stable'; }
 
-// Возвращает true, если существо ЗАСТИГНУТО врасплох (пропускает ход, серое).
-// surpriseSide = какая сторона ходит первой (активна):
-//   'players' -> игроки ходят первыми, враги застигнуты (серые)
-//   'enemies' -> враги ходят первыми, игроки застигнуты (серые)
 function isSurprised(c) {
   const enc = state.encounter;
   if (enc.round !== 1) return false;
@@ -110,7 +106,6 @@ function sortByInitiative(arr) {
   });
 }
 
-// В раунде 1 при неожиданности активная сторона идёт первой.
 function sortCombatants(arr) {
   const enc = state.encounter;
   const base = sortByInitiative(arr);
@@ -356,11 +351,22 @@ function openDamageModal(sourceId, mode) {
 
   list.innerHTML = ordered.map(c => {
     const dead = isDead(c);
+    const nameClass = c.isEnemy ? 'enc-target-enemy' : 'enc-target-player';
+    const thpHtml = c.tempHp > 0
+      ? `<span class="enc-target-thp">(+${c.tempHp} THP)</span>`
+      : '';
+    // Галочки показываем только в режиме урона
+    const checkboxes = (mode === 'damage')
+      ? `<label class="enc-dmg-check"><input type="checkbox" data-resist="${c.id}"> Сопротивление</label>
+         <label class="enc-dmg-check"><input type="checkbox" data-save-success="${c.id}"> Успех спасброска</label>`
+      : '';
     return `
-      <label class="add-player-row ${dead ? 'already' : ''}">
+      <label class="enc-target-row ${dead ? 'already' : ''}">
         <input type="checkbox" data-damage-target="${c.id}" ${dead ? 'disabled' : ''}>
-        <span>${escapeHtml(c.name)}</span>
-        <span class="hint">${c.hp}/${c.maxHp}${c.tempHp ? ` (+${c.tempHp} THP)` : ''}${isUnconscious(c) ? ' — без сознания' : ''}${isStable(c) ? ' — стабилизирован' : ''}</span>
+        <span class="enc-target-name ${nameClass}">${escapeHtml(c.name)}</span>
+        <span class="enc-target-hp">HP ${c.hp}/${c.maxHp}</span>
+        ${thpHtml}
+        ${checkboxes}
         ${dead ? '<span class="hint">(мертв)</span>' : ''}
       </label>
     `;
@@ -376,24 +382,40 @@ function confirmDamage() {
   if (!list || !valInput) return;
   if (errEl) errEl.textContent = '';
 
-  const val = parseInt(valInput.value, 10);
-  if (isNaN(val) || val <= 0) {
+  const baseVal = parseInt(valInput.value, 10);
+  if (isNaN(baseVal) || baseVal <= 0) {
     if (errEl) errEl.textContent = 'Введите значение больше 0';
     return;
   }
 
   const enc = state.encounter;
   const source = enc.combatants.find(c => c.id === damageSourceId);
+  const sourceIsEnemy = source ? source.isEnemy : false;
   const sourceLog = source ? getLogEntry(source.id) : null;
 
+  // Округление: игрок вверх, враг вниз
+  const roundFn = sourceIsEnemy ? Math.floor : Math.ceil;
+
   let applied = 0;
-  list.querySelectorAll('[data-damage-target]').forEach(el => {
-    if (!el.checked || el.disabled) return;
-    const target = enc.combatants.find(c => c.id === el.dataset.damageTarget);
+  list.querySelectorAll('.enc-target-row').forEach(row => {
+    const targetCheckbox = row.querySelector('[data-damage-target]');
+    if (!targetCheckbox || !targetCheckbox.checked || targetCheckbox.disabled) return;
+
+    const targetId = targetCheckbox.dataset.damageTarget;
+    const target = enc.combatants.find(c => c.id === targetId);
     if (!target) return;
 
-    if (damageMode === 'damage') applyDamage(target, val, sourceLog);
-    else applyHeal(target, val, sourceLog);
+    // Итоговый урон с учётом галочек
+    let val = baseVal;
+    if (damageMode === 'damage') {
+      const resistCb = row.querySelector('[data-resist]');
+      const saveCb = row.querySelector('[data-save-success]');
+      if (resistCb && resistCb.checked) val = roundFn(val / 2);
+      if (saveCb && saveCb.checked) val = roundFn(val / 2);
+      applyDamage(target, val, sourceLog);
+    } else {
+      applyHeal(target, baseVal, sourceLog);
+    }
     applied++;
   });
 
