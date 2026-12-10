@@ -4,13 +4,15 @@
    СЛ события = 8 + сложность региона + сложность тира + бонус события.
    Успех/провал в коде не бросается — решение за Мастером.
 
-   Правки относительно версии из меморандума:
-   — свитки не зависят от spells-data.js: выпадает только круг заклинания;
-   — строка «Когда раскрывается» не выводится вовсе (любое значение);
-   — ведущие номера («N. ») срезаются при отрисовке описания;
-   — у «Ценного лута» вместо справочной таблицы — короткая строка;
-   — ключи под-таблиц и количества нормализуются (tblTrinkets -> TRINKETS,
-     «Case 1/2/3» -> 1к4 / 1к4+1 / 1к4+2): код работает с любой версией базы.
+   Правки накопительно:
+   - свитки: выпадает только круг (Заговор…6 круг); заклинания Мастер
+     подбирает вручную (dnd.su / TTG Club). spells-data.js не нужен.
+   - в интерфейсе не выводятся: справочные таблицы из desc, строки
+     «Когда раскрывается», ведущие номера событий («1.», «2.» и т.д.).
+   - чистые описания событий заданы в DESC_OVERRIDES (база не трогаем).
+   - исправлен баг безделушек: ключ tblTrinkets нормализуется в TRINKETS,
+     количества «Case 1/2/3» превращаются в 1к4 / 1к4+1 / 1к4+2.
+   - особая погода: текст больше не дублируется на экране.
    ============================================================ */
 
 import { $, state } from './core.js';
@@ -46,6 +48,29 @@ export function randomFrom(arr) {
 }
 
 /* ============================================================
+   ЧИСТЫЕ ОПИСАНИЯ СОБЫТИЙ
+   В базе desc некоторых событий содержит справочные таблицы
+   (они остались в Excel как источник для генерации). Здесь их
+   заменяем на короткие человекочитаемые строки — итог генерации
+   выводится отдельными блоками ниже.
+   ============================================================ */
+
+const DESC_OVERRIDES = {
+  1:  'Мастер определяет врагов по калькулятору сложности, ориентируясь на регион и гексагон. Ниже — бонус к ПО врагов.',
+  2:  'Небольшое сокровище на пути искателей приключений. Ниже — выпавший тип лута и результат.',
+  3:  'В гексагоне начала удивительным образом портиться погода. Ниже — выпавшее изменение погоды.',
+  7:  'В гексагоне начинается природный катаклизм. Ниже — выпавший катаклизм.',
+  9:  'На пути персонажей — ловушка. Ниже — выпавшая ловушка.',
+  10: 'Персонажи могут продать или купить что-то у путешествующего торговца.',
+  12: 'Событие выпало дважды: бросаем по таблице ещё два раза. Ниже — два под-события.'
+};
+
+// Срезает ведущий номер «N. » у описаний из базы
+function stripNumber(text) {
+  return typeof text === 'string' ? text.replace(/^\s*\d+\.\s*/, '') : text;
+}
+
+/* ============================================================
    ГЕНЕРАЦИЯ СОБЫТИЙ
    generateEvent(..., depth) работает и как основное событие
    (depth = 0), и как под-событие «Двойного эффекта» (depth > 0).
@@ -53,7 +78,7 @@ export function randomFrom(arr) {
 
 export function generateEvent(tier, regionMod, regionName = null, season = null, depth = 0) {
   if (depth > DATA.CONFIG.MAX_DOUBLE_DEPTH) {
-    return { name: 'Слишком глубокая вложенность', difficulty: 0, desc: 'Прекращаем броски' };
+    return { roll: 0, name: 'Слишком глубокая вложенность', difficulty: 0, desc: 'Прекращаем броски' };
   }
 
   const tierNum = Math.min(DATA.CONFIG.TIER_MAX, Math.max(DATA.CONFIG.TIER_MIN, tier));
@@ -68,8 +93,7 @@ export function generateEvent(tier, regionMod, regionName = null, season = null,
       roll,
       name: event.name,
       difficulty: 0,
-      desc: event.desc,
-      reveal: event.reveal,
+      desc: stripNumber(event.desc),
       double: true,
       events: [
         generateEvent(tierNum, regionMod, regionName, season, depth + 1),
@@ -82,8 +106,7 @@ export function generateEvent(tier, regionMod, regionName = null, season = null,
     roll,
     name: event.name,
     difficulty: dc,
-    desc: event.desc,
-    reveal: event.reveal
+    desc: stripNumber(event.desc)
   };
 
   if (roll === 1 || roll === 11) {
@@ -139,7 +162,8 @@ function generateWeather(season) {
   const specialName = DATA.WEATHER_TABLE.find(w => w.roll === weatherRoll).name;
   const variants = DATA.SPECIAL_WEATHER[specialName];
   const r = randomFrom(variants);
-  return { roll: weatherRoll, type: specialName, short: r.text, text: r.text };
+  // short — только название эффекта, text — его описание (не дублируем текст)
+  return { roll: weatherRoll, type: specialName, short: specialName, text: r.text };
 }
 
 /* ============================================================
@@ -164,29 +188,29 @@ function generateCataclysm(regionName, seasonName) {
 /* ============================================================
    ГЕНЕРАЦИЯ ЛУТА
    Бросок 1к12 = тип лута (LOOT_TABLE); тир задаёт ценность/количество
-   (пары тиров: 1-2 / 3-4 / 5-6). Свитки — только круг заклинания:
-   конкретное заклинание Мастер и игроки выбирают сами.
+   (пары тиров: 1-2 / 3-4 / 5-6). Свитки — только круг заклинания.
    ============================================================ */
 
 function tierPairIndex(tier) {
   return tier <= 2 ? 0 : tier <= 4 ? 1 : 2;
 }
 
-// Ключ под-таблицы: в некоторых версиях базы он записан как «tblXxx»,
-// а сама таблица лежит без префикса и в верхнем регистре (tblTrinkets -> TRINKETS).
-function resolveSubKey(key) {
-  if (!key) return null;
-  if (DATA.SUBTABLES[key]) return key;
-  const alt = String(key).replace(/^tbl/i, '').toUpperCase();
-  return DATA.SUBTABLES[alt] ? alt : key;
+// Количество может быть записано как «Case 1/2/3» (безделушки) —
+// превращаем в честные выражения 1к4 / 1к4+1 / 1к4+2
+function rollCount(rawCount) {
+  if (typeof rawCount === 'string' && /^Case\s*\d+/i.test(rawCount)) {
+    const caseNum = parseInt(rawCount.replace(/\D+/g, ''), 10) || 1;
+    const expr = ['1к4', '1к4+1', '1к4+2'][caseNum - 1];
+    return rollFromExpression(expr);
+  }
+  return rollFromExpression(rawCount) || 1;
 }
 
-// Количество: строки «Case 1/2/3» (безделушки) -> 1к4 / 1к4+1 / 1к4+2
-function normalizeCount(count) {
-  if (typeof count !== 'string') return count;
-  const m = count.match(/^Case\s*(\d)/i);
-  if (m) return ['1к4', '1к4+1', '1к4+2'][parseInt(m[1], 10) - 1] || '1к4';
-  return count;
+// В данных ключ таблицы безделушек записан как tblTrinkets,
+// а в SUBTABLES он лежит под TRINKETS — нормализуем
+function resolveSubKey(subKey) {
+  if (subKey === 'tblTrinkets') return 'TRINKETS';
+  return subKey;
 }
 
 function generateLoot(tier) {
@@ -196,15 +220,14 @@ function generateLoot(tier) {
   const tables = DATA.SUBTABLES;
   const items = [];
 
-  let count = rollFromExpression(normalizeCount(cell.count)) || 1;
+  const count = rollCount(cell.count);
 
   if (cell.sub === 'SCROLLS') {
     const group = DATA.SCROLL_GROUPS[tierPairIndex(tier)];
-    const span = Math.max(0, group.max - group.min);
-    const level = group.min + rollDie(span + 1) - 1;
+    const lvl = group.min + rollDie(group.max - group.min + 1) - 1;
     items.push({
       name: 'Свиток заклинаний',
-      level: level === 0 ? 'Заговор' : `${level} круг`
+      level: lvl === 0 ? 'Заговор' : `${lvl} круг`
     });
   } else if (cell.sub === 'COINS1' || cell.sub === 'COINS2') {
     const row = randomFrom(tables[cell.sub]);
@@ -212,7 +235,7 @@ function generateLoot(tier) {
     const coinName = (row.expr || '').replace(/^(\d+[кdD]\d+)\s*/, '');
     const amount = exprMatch ? rollFromExpression(exprMatch[1]) : 0;
     for (let i = 0; i < count; i++) {
-      items.push(`${rollFromExpression(exprMatch ? exprMatch[1] : '1к4')} ${coinName}`.trim());
+      items.push(`${amount || rollFromExpression('1к4')} ${coinName}`.trim());
     }
   } else {
     const pool = tables[resolveSubKey(cell.sub)] || [];
@@ -272,11 +295,6 @@ export function renderTravel() {
   }
 }
 
-// Срезает ведущий номер «N. » в описании: номер дублирует название события
-function stripNumbering(text) {
-  return typeof text === 'string' ? text.replace(/^\s*\d+\.\s*/, '') : text;
-}
-
 function formatEventHTML(event) {
   if (!event) return '';
 
@@ -287,7 +305,7 @@ function formatEventHTML(event) {
           <span class="travel-name">${event.name}</span>
         </div>
         <div class="travel-body">
-          <div class="travel-row">${stripNumbering(event.desc)}</div>
+          <div class="travel-row">${DESC_OVERRIDES[12] || event.desc}</div>
           <div class="travel-meta">Бросаем дважды:</div>`;
     event.events.forEach(e => {
       html += `<div class="travel-sub">${formatEventHTML(e)}</div>`;
@@ -297,20 +315,19 @@ function formatEventHTML(event) {
   }
 
   const dcBadge = event.difficulty > 0 ? `<span class="travel-dc">СЛ ${event.difficulty}</span>` : '';
+  const desc = DESC_OVERRIDES[event.roll] !== undefined ? DESC_OVERRIDES[event.roll] : event.desc;
 
-  // У «Ценного лута» справочная таблица из базы не выводится —
-  // вместо неё короткая строка с выпавшим типом, сам лут ниже.
-  let desc = event.desc;
-  if (event.roll === 2 && event.treasure) {
-    desc = `Бросок 1к12 дал тип лута «${event.treasure.typeName}». Результат ниже.`;
-  }
+  let rows = `<div class="travel-row">${desc || ''}</div>`;
 
-  let rows = `<div class="travel-row">${stripNumbering(desc) || ''}</div>`;
   if (event.crBonus !== undefined) {
     rows += `<div class="travel-row travel-row--danger">Бонус к ПО врагов: +${event.crBonus}</div>`;
   }
   if (event.weather) {
-    rows += `<div class="travel-row travel-row--warn"><span class="travel-label">Погода:</span> ${event.weather.short}${event.weather.text ? `<br>${event.weather.text}` : ''}</div>`;
+    let weatherHtml = `<span class="travel-label">Погода:</span> ${event.weather.short}`;
+    if (event.weather.text && event.weather.text !== event.weather.short) {
+      weatherHtml += `<br>${event.weather.text}`;
+    }
+    rows += `<div class="travel-row travel-row--warn">${weatherHtml}</div>`;
   }
   if (event.cataclysm) {
     rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Катаклизм:</span> ${event.cataclysm.name}<br>${event.cataclysm.text}</div>`;
@@ -319,7 +336,7 @@ function formatEventHTML(event) {
     rows += `<div class="travel-row travel-row--danger"><span class="travel-label">Ловушка:</span> ${event.trap.name}<br>${event.trap.text}</div>`;
   }
   if (event.vendor) {
-    rows += `<div class="travel-row"><span class="travel-label">Торговец:</span> ${event.vendor} — можно купить или продать снаряжение</div>`;
+    rows += `<div class="travel-row"><span class="travel-label">Торговец:</span> ${event.vendor}</div>`;
   }
 
   if (event.treasure) {
