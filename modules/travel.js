@@ -3,6 +3,11 @@
    Переписано под новую базу travel-data.js (Pars.xlsx + «Вестмарш.pdf»).
    СЛ события = 8 + сложность региона + сложность тира + бонус события.
    Успех/провал в коде не бросается — решение за Мастером.
+
+   Свитки: заклинание автоматически не выбирается — выпадает только
+   круг свитка (заговор / 1–6 круг). Конкретное заклинание Мастер и
+   игроки подбирают вручную (dnd.su / TTG Club). Модуль spells-data.js
+   не используется и для работы путешествий не требуется.
    ============================================================ */
 
 import { $, state } from './core.js';
@@ -35,6 +40,11 @@ export function rollFromExpression(expr) {
 
 export function randomFrom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// Случайное целое в диапазоне [min, max] включительно
+function rollInt(min, max) {
+  return min + rollDie(max - min + 1) - 1;
 }
 
 /* ============================================================
@@ -156,42 +166,69 @@ function generateCataclysm(regionName, seasonName) {
 /* ============================================================
    ГЕНЕРАЦИЯ ЛУТА
    Бросок 1к12 = тип лута (LOOT_TABLE); тир задаёт ценность/количество
-   (пары тиров: 1-2 / 3-4 / 5-6). Свиток выпадает как случайный круг в
-   диапазоне своей группы; конкретное заклинание Мастер и игроки
-   подбирают вручную (например, по dnd.su или TTG Club).
+   (пары тиров: 1-2 / 3-4 / 5-6). Свитки: выпадает только круг,
+   заклинание подбирается вручную.
    ============================================================ */
+
+const SCROLL_RANGES_FALLBACK = [
+  { name: 'Заговор–2 круг', min: 0, max: 2 },
+  { name: '3–4 круг',       min: 3, max: 4 },
+  { name: '5–6 круг',       min: 5, max: 6 }
+];
 
 function tierPairIndex(tier) {
   return tier <= 2 ? 0 : tier <= 4 ? 1 : 2;
+}
+
+/* Под-таблица по ключу из LOOT_TABLE. Часть ключей записана в старом
+   стиле («tblTrinkets»), а в SUBTABLES лежат под «TRINKETS» — приводим
+   оба варианта к одному виду, чтобы данные не приходилось править. */
+function resolveSubtable(key) {
+  const tables = DATA.SUBTABLES;
+  if (!key) return null;
+  if (tables[key]) return tables[key];
+  const norm = key.replace(/^tbl/i, '').toUpperCase();
+  if (tables[norm]) return tables[norm];
+  return null;
+}
+
+/* Количество: «Case N» в данных соответствует колонке пары тиров
+   1-2 / 3-4 / 5-6. Для безделушек это 1к4 / 1к4+1 / 1к4+2. */
+function resolveCountExpr(raw, tier) {
+  if (typeof raw !== 'string') return raw;
+  const m = raw.match(/^Case\s*(\d+)$/i);
+  if (!m) return raw;
+  return ['1к4', '1к4+1', '1к4+2'][tierPairIndex(tier)];
 }
 
 function generateLoot(tier) {
   const typeRoll = rollDie(12);
   const entry = DATA.LOOT_TABLE.find(l => l.roll === typeRoll) || DATA.LOOT_TABLE[0];
   const cell = entry.tiers.find(t => t.tier === tier) || entry.tiers[entry.tiers.length - 1];
-  const tables = DATA.SUBTABLES;
   const items = [];
 
-  let count = rollFromExpression(cell.count) || 1;
+  const count = rollFromExpression(resolveCountExpr(cell.count, tier)) || 1;
 
   if (cell.sub === 'SCROLLS') {
-    const group = DATA.SCROLL_GROUPS[tierPairIndex(tier)];
-    const level = group.min + rollDie(group.max - group.min + 1) - 1;
+    const group = (DATA.SCROLL_GROUPS && DATA.SCROLL_GROUPS[tierPairIndex(tier)]) ||
+                  SCROLL_RANGES_FALLBACK[tierPairIndex(tier)];
+    const level = rollInt(group.min, group.max);
     items.push({
       name: 'Свиток заклинаний',
       level: level === 0 ? 'Заговор' : `${level} круг`
     });
   } else if (cell.sub === 'COINS1' || cell.sub === 'COINS2') {
-    const row = randomFrom(tables[cell.sub]);
-    const exprMatch = (row.expr || '').match(/^(\d+[кdD]\d+)/);
-    const coinName = (row.expr || '').replace(/^(\d+[кdD]\d+)\s*/, '');
-    const amount = exprMatch ? rollFromExpression(exprMatch[1]) : 0;
     for (let i = 0; i < count; i++) {
+      const row = randomFrom(DATA.SUBTABLES[cell.sub]);
+      const exprMatch = (row.expr || '').match(/^(\d+[кdD]\d+)/);
+      const coinName = (row.expr || '').replace(/^(\d+[кdD]\d+)\s*/, '');
       items.push(`${rollFromExpression(exprMatch ? exprMatch[1] : '1к4')} ${coinName}`.trim());
     }
   } else {
-    const pool = tables[cell.sub] || [];
-    for (let i = 0; i < count; i++) items.push(randomFrom(pool));
+    const pool = resolveSubtable(cell.sub) || [];
+    for (let i = 0; i < count; i++) {
+      items.push(pool.length ? randomFrom(pool) : `— (таблица «${cell.sub}» не найдена)`);
+    }
   }
 
   return {
@@ -247,6 +284,23 @@ export function renderTravel() {
   }
 }
 
+/* Строка «Когда раскрывается»: пустота и прочерк не выводим */
+function formatReveal(event) {
+  const r = (event.reveal || '').trim();
+  if (!r || r === '-') return '';
+  return `<div class="travel-row travel-row--meta">Когда раскрывается: ${r}</div>`;
+}
+
+/* Убираем ведущий номер («2. », «12. ») из описания события —
+   сами названия уже выводятся отдельной строкой */
+function cleanDesc(event) {
+  if (event.treasure) {
+    // Вместо справочной таблицы лута — короткая строка с результатом
+    return `Бросок 1к12 дал тип лута «${event.treasure.typeName}». Результат ниже.`;
+  }
+  return (event.desc || '').replace(/^\s*\d+\.\s*/, '');
+}
+
 function formatEventHTML(event) {
   if (!event) return '';
 
@@ -257,8 +311,8 @@ function formatEventHTML(event) {
           <span class="travel-name">${event.name}</span>
         </div>
         <div class="travel-body">
-          <div class="travel-row">${event.desc}</div>
-          <div class="travel-row">${event.reveal ? `Когда раскрывается: ${event.reveal}` : ''}</div>
+          <div class="travel-row">${cleanDesc(event)}</div>
+          ${formatReveal(event)}
           <div class="travel-meta">Бросаем дважды:</div>`;
     event.events.forEach(e => {
       html += `<div class="travel-sub">${formatEventHTML(e)}</div>`;
@@ -269,10 +323,8 @@ function formatEventHTML(event) {
 
   const dcBadge = event.difficulty > 0 ? `<span class="travel-dc">СЛ ${event.difficulty}</span>` : '';
 
-  let rows = `<div class="travel-row">${event.desc || ''}</div>`;
-  if (event.reveal) {
-    rows += `<div class="travel-row travel-row--meta">Когда раскрывается: ${event.reveal}</div>`;
-  }
+  let rows = `<div class="travel-row">${cleanDesc(event)}</div>`;
+  rows += formatReveal(event);
   if (event.crBonus !== undefined) {
     rows += `<div class="travel-row travel-row--danger">Бонус к ПО врагов: +${event.crBonus}</div>`;
   }
