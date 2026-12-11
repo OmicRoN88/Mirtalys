@@ -42,12 +42,12 @@ import {
 } from './modules/travel.js';
 
 import {
-  initReferenceHandlers
-} from './modules/reference.js';
-
-import {
   renderEncounter, initEncounterHandlers
 } from './modules/encounter.js';
+
+import {
+  initReferenceHandlers
+} from './modules/reference.js';
 
 window.__renderBank = renderBank;
 window.__renderExpenseInfo = renderExpenseInfo;
@@ -115,8 +115,8 @@ initMissionsHandlers();
 initStoilaHandlers();
 initPersonajHandlers();
 initTravelHandlers();
-initReferenceHandlers();
 initEncounterHandlers();
+initReferenceHandlers();
 
 updateDateDisplay();
 renderHeader();
