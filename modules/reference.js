@@ -1,177 +1,142 @@
 /* ============================================================
    REFERENCE.JS — Справочники (Мирталис)
-   Кнопка «Справочники» в главном меню + окно с вкладками.
-   Содержимое каждой вкладки рендерится заново при каждом клике —
-   переключение между вкладками ничего не затирает.
-
-   Готова вкладка «Болезни» (diseases-data.js). Остальные — заглушки.
+   Кнопка «Справочники» добавляется в главное меню автоматически.
+   Стили окна — в style.css (классы .ref-*), здесь только логика.
+   Логика вкладок: клик по вкладке ВСЕГДА перерисовывает контент
+   заново — переключение по заглушкам не «ломает» раздел.
    ============================================================ */
 
-import { $ } from './core.js';
-import { DISEASES, TREATMENT, TREATMENT_HTML } from './diseases-data.js';
+import { DISEASES_INTRO, DISEASES } from './diseases-data.js';
 
 const TABS = [
-  { id: 'diseases', name: 'Болезни' },
-  { id: 'spells',   name: 'Заклинания', soon: true },
-  { id: 'conditions', name: 'Состояния', soon: true },
-  { id: 'chase',    name: 'Погоня', soon: true },
-  { id: 'traits',   name: 'Черты', soon: true }
+  { id: 'diseases',   name: 'Болезни' },
+  { id: 'spells',     name: 'Заклинания', soon: true },
+  { id: 'conditions', name: 'Состояния',  soon: true },
+  { id: 'chase',      name: 'Погоня',     soon: true },
+  { id: 'feats',      name: 'Черты',      soon: true }
 ];
 
-let activeTab = 'diseases';
+let refWindow = null;
+let refTabsEl = null;
+let refContent = null;
+let currentTab = 'diseases';
 
-/* ---------- СТИЛИ ---------- */
+/* ---------- Окно (создаётся лениво при первом открытии) ---------- */
 
-function injectStyles() {
-  if (document.getElementById('ref-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'ref-styles';
-  style.textContent = `
-    .ref-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65);
-      display: none; justify-content: center; align-items: flex-start;
-      padding: 40px 16px; overflow-y: auto; z-index: 300; }
-    .ref-window { background: var(--panel); border: 1px solid var(--border);
-      border-radius: 16px; padding: 24px; width: 100%; max-width: 760px;
-      position: relative; }
-    .ref-close { position: absolute; top: 12px; right: 14px; background: transparent;
-      border: none; color: var(--text-dim); font-size: 1.4rem; cursor: pointer;
-      padding: 4px 8px; border-radius: 6px; }
-    .ref-close:hover { color: var(--text); background: var(--panel-2); }
-    .ref-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-    .ref-tab { background: var(--panel-2); border: 1px solid var(--border);
-      color: var(--text); border-radius: 8px; padding: 8px 14px; cursor: pointer;
-      font-size: 0.9rem; transition: all 0.15s; }
-    .ref-tab:hover { border-color: var(--accent); }
-    .ref-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .ref-tab .soon { font-size: 0.7rem; opacity: 0.7; margin-left: 4px; }
-    .ref-content { max-height: 65vh; overflow-y: auto; padding-right: 6px; }
-    .ref-content p { margin-bottom: 10px; }
-    .ref-treatment { background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
-    .ref-treatment h3 { color: var(--gold); margin-bottom: 8px; font-size: 1rem; }
-    .ref-disease { border: 1px solid var(--border); border-radius: 10px;
-      margin-bottom: 10px; overflow: hidden; }
-    .ref-disease-title { padding: 12px 16px; cursor: pointer; user-select: none;
-      background: var(--panel-2); transition: background 0.15s;
-      display: flex; justify-content: space-between; align-items: center; }
-    .ref-disease-title:hover { background: var(--panel-2); border-left: 3px solid var(--accent); }
-    .ref-disease-title .ref-arrow { transition: transform 0.15s; color: var(--text-dim); }
-    .ref-disease.open .ref-disease-title .ref-arrow { transform: rotate(90deg); }
-    .ref-disease-body { display: none; padding: 12px 16px; border-top: 1px solid var(--border); }
-    .ref-disease.open .ref-disease-body { display: block; }
-    .ref-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.88rem; }
-    .ref-table td, .ref-table th { border: 1px solid var(--border); padding: 6px 9px; }
-    .ref-table td strong, .ref-table th { color: var(--gold); }
-  `;
-  document.head.appendChild(style);
-}
+function ensureWindow() {
+  if (refWindow) return;
 
-/* ---------- РЕНДЕР ВКЛАДОК ---------- */
+  refWindow = document.createElement('div');
+  refWindow.className = 'modal-overlay';
+  refWindow.id = 'modal-reference';
+  refWindow.style.display = 'none';
 
-function renderDiseases() {
-  let html = `<div class="ref-treatment"><h3>${TREATMENT}</h3>${TREATMENT_HTML}</div>`;
-  html += '<div class="ref-accordion">';
-  for (const d of DISEASES) {
-    html += `
-      <div class="ref-disease">
-        <div class="ref-disease-title" data-disease="${d.name}">
-          <span>${d.name}</span><span class="ref-arrow">▶</span>
-        </div>
-        <div class="ref-disease-body">${d.html}</div>
-      </div>`;
-  }
-  html += '</div>';
-  return html;
-}
-
-function renderSoon() {
-  return '<p style="color: var(--text-dim);">Раздел в подготовке 🛠️</p>';
-}
-
-// Каждая вкладка — функция рендера. Вызывается при КАЖДОМ клике.
-function renderTab(id) {
-  if (id === 'diseases') return renderDiseases();
-  return renderSoon();
-}
-
-function setActiveTab(id) {
-  activeTab = id;
-  const tabsEl = document.querySelector('.ref-tabs');
-  const contentEl = document.querySelector('.ref-content');
-  if (!tabsEl || !contentEl) return;
-  tabsEl.querySelectorAll('.ref-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tab === id);
-  });
-  contentEl.innerHTML = renderTab(id);
-  contentEl.scrollTop = 0;
-}
-
-/* ---------- СОЗДАНИЕ ОКНА И КНОПКИ ---------- */
-
-function buildWindow() {
-  if (document.getElementById('ref-overlay')) return;
-  injectStyles();
-
-  const overlay = document.createElement('div');
-  overlay.id = 'ref-overlay';
-  overlay.className = 'ref-overlay';
-
-  const win = document.createElement('div');
-  win.className = 'ref-window';
+  const box = document.createElement('div');
+  box.className = 'modal';
 
   const closeBtn = document.createElement('button');
-  closeBtn.className = 'ref-close';
+  closeBtn.className = 'modal-close';
   closeBtn.textContent = '×';
-  closeBtn.addEventListener('click', () => overlay.style.display = 'none');
+  closeBtn.setAttribute('data-close', '');
+  closeBtn.addEventListener('click', () => { refWindow.style.display = 'none'; });
 
-  const tabs = document.createElement('div');
-  tabs.className = 'ref-tabs';
-  for (const t of TABS) {
-    const btn = document.createElement('button');
-    btn.className = 'ref-tab' + (t.id === activeTab ? ' active' : '');
-    btn.dataset.tab = t.id;
-    btn.innerHTML = t.name + (t.soon ? '<span class="soon">(скоро)</span>' : '');
-    btn.addEventListener('click', () => setActiveTab(t.id));
-    tabs.appendChild(btn);
-  }
+  const title = document.createElement('h2');
+  title.textContent = 'Справочники';
 
-  const content = document.createElement('div');
-  content.className = 'ref-content';
-  content.innerHTML = renderTab(activeTab);
-
-  // Аккордеон болезней: делегирование на контейнер — работает после любой перерисовки
-  content.addEventListener('click', e => {
-    const title = e.target.closest('.ref-disease-title');
-    if (!title) return;
-    title.parentElement.classList.toggle('open');
+  refTabsEl = document.createElement('div');
+  refTabsEl.className = 'ref-tabs';
+  TABS.forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'ref-tab';
+    b.dataset.tab = t.id;
+    b.textContent = t.soon ? `${t.name} (скоро)` : t.name;
+    b.addEventListener('click', () => renderTab(t.id));
+    refTabsEl.appendChild(b);
   });
 
-  // Клик по тёмному фону закрывает окно
-  overlay.addEventListener('click', e => {
-    if (e.target === overlay) overlay.style.display = 'none';
+  refContent = document.createElement('div');
+  refContent.className = 'ref-content';
+  // Делегирование: раскрытие вкладки болезни работает после любой перерисовки
+  refContent.addEventListener('click', e => {
+    const head = e.target.closest('.ref-item-head');
+    if (!head) return;
+    const body = head.parentElement.querySelector('.ref-item-body');
+    if (body) body.hidden = !body.hidden;
   });
 
-  win.appendChild(closeBtn);
-  win.appendChild(tabs);
-  win.appendChild(content);
-  overlay.appendChild(win);
-  document.body.appendChild(overlay);
+  // Клик по затемнению закрывает окно
+  refWindow.addEventListener('click', e => {
+    if (e.target === refWindow) refWindow.style.display = 'none';
+  });
+
+  box.appendChild(closeBtn);
+  box.appendChild(title);
+  box.appendChild(refTabsEl);
+  box.appendChild(refContent);
+  refWindow.appendChild(box);
+  document.body.appendChild(refWindow);
 }
 
-function addReferenceButton() {
-  const menu = document.querySelector('.main-menu');
-  const btn = document.createElement('button');
-  btn.textContent = 'Справочники';
-  btn.dataset.reference = 'true';
-  btn.addEventListener('click', () => {
-    const overlay = document.getElementById('ref-overlay');
-    if (!overlay) { buildWindow(); }
-    document.getElementById('ref-overlay').style.display = 'flex';
+/* ---------- Рендер вкладок ---------- */
+
+function renderTab(id) {
+  currentTab = id;
+  refTabsEl.querySelectorAll('.ref-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === id);
   });
-  if (menu) menu.appendChild(btn);
-  else document.body.appendChild(btn);
+
+  const tab = TABS.find(t => t.id === id);
+  if (!tab) return;
+
+  if (tab.soon) {
+    refContent.innerHTML =
+      `<div class="ref-soon">Раздел «${tab.name}» в подготовке.</div>`;
+    return;
+  }
+  if (id === 'diseases') refContent.innerHTML = renderDiseases();
+}
+
+function renderDiseases() {
+  const parts = [`<div class="ref-intro">${DISEASES_INTRO}</div>`];
+  DISEASES.forEach(d => {
+    parts.push(
+      `<div class="ref-item">` +
+        `<button class="ref-item-head">${d.name}</button>` +
+        `<div class="ref-item-body" hidden>${d.html}</div>` +
+      `</div>`
+    );
+  });
+  return parts.join('');
+}
+
+/* ---------- Кнопка «Справочники» в меню ---------- */
+
+function addMenuButton() {
+  if (document.getElementById('btn-reference')) return;
+  const btn = document.createElement('button');
+  btn.id = 'btn-reference';
+  btn.textContent = 'Справочники';
+  btn.addEventListener('click', () => {
+    ensureWindow();
+    refWindow.style.display = 'flex';
+    renderTab(currentTab); // всегда перерисовываем активную вкладку
+  });
+
+  const menu = document.querySelector('.main-menu');
+  if (menu) {
+    menu.appendChild(btn);
+  } else {
+    // Резерв: если меню не найдено — плавающая кнопка в углу
+    btn.style.cssText =
+      'position:fixed;right:16px;bottom:16px;z-index:150;padding:12px 18px;';
+    document.body.appendChild(btn);
+  }
 }
 
 export function initReferenceHandlers() {
-  addReferenceButton();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', addMenuButton);
+  } else {
+    addMenuButton();
+  }
 }
