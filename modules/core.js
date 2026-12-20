@@ -53,40 +53,33 @@ function defaultState() {
     feedLastChargedDay: null,
     encounter: {
       active: false, round: 1, turnIndex: 0, combatants: [],
-      finished: false, logs: [], deathSaves: {}, surpriseSide: null
+      finished: false, logs: {}, surpriseSide: null
     }
   };
 }
 
 export function loadState() {
-  const reportCorruption = () => {
-    const msg = 'Сохранённые данные кампании повреждены. Загружено состояние по умолчанию.';
-    if (typeof showError === 'function') {
-      showError('bank-error', msg);
-    } else if (typeof document !== 'undefined') {
-      document.querySelectorAll('.error').forEach(el => { el.textContent = msg; });
-    }
-  };
-
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
     const s = JSON.parse(raw);
-    if (!s.date || !Array.isArray(s.members)) {
-      reportCorruption();
+    if (!s || typeof s !== 'object' || !s.date || !Array.isArray(s.members)) {
       return defaultState();
     }
 
-    const enc = s.encounter;
     const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-    if (
-      !isObject(enc) ||
-      !Array.isArray(enc.combatants) ||
-      !Array.isArray(enc.logs) ||
-      !isObject(enc.deathSaves)
-    ) {
-      reportCorruption();
-      return defaultState();
+    if (!isObject(s.encounter) || !Array.isArray(s.encounter.combatants)) {
+      s.encounter = {
+        active: false, round: 1, turnIndex: 0, combatants: [],
+        finished: false, logs: {}, surpriseSide: null
+      };
+    } else {
+      if (!isObject(s.encounter.logs)) s.encounter.logs = {};
+      if (typeof s.encounter.round !== 'number') s.encounter.round = 1;
+      if (typeof s.encounter.turnIndex !== 'number') s.encounter.turnIndex = 0;
+      if (typeof s.encounter.active !== 'boolean') s.encounter.active = false;
+      if (typeof s.encounter.finished !== 'boolean') s.encounter.finished = false;
+      if (!s.encounter.surpriseSide) s.encounter.surpriseSide = null;
     }
 
     if (!s.accounts) s.accounts = {};
@@ -124,7 +117,6 @@ export function loadState() {
     if (s.date.month > 12) s.date.month = 12;
     return s;
   } catch {
-    reportCorruption();
     return defaultState();
   }
 }
