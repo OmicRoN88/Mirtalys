@@ -51,16 +51,44 @@ function defaultState() {
     stoila: [],
     feed: 0,
     feedLastChargedDay: null,
-    encounter: { active: false, round: 1, turnIndex: 0, combatants: [] }
+    encounter: {
+      active: false, round: 1, turnIndex: 0, combatants: [],
+      finished: false, logs: [], deathSaves: {}, surpriseSide: null
+    }
   };
 }
 
 export function loadState() {
+  const reportCorruption = () => {
+    const msg = 'Сохранённые данные кампании повреждены. Загружено состояние по умолчанию.';
+    if (typeof showError === 'function') {
+      showError('bank-error', msg);
+    } else if (typeof document !== 'undefined') {
+      document.querySelectorAll('.error').forEach(el => { el.textContent = msg; });
+    }
+  };
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
     const s = JSON.parse(raw);
-    if (!s.date || !Array.isArray(s.members)) return defaultState();
+    if (!s.date || !Array.isArray(s.members)) {
+      reportCorruption();
+      return defaultState();
+    }
+
+    const enc = s.encounter;
+    const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (
+      !isObject(enc) ||
+      !Array.isArray(enc.combatants) ||
+      !Array.isArray(enc.logs) ||
+      !isObject(enc.deathSaves)
+    ) {
+      reportCorruption();
+      return defaultState();
+    }
+
     if (!s.accounts) s.accounts = {};
     if (typeof s.unallocatedFunds !== 'number') s.unallocatedFunds = 0;
     if (!s.totals) s.totals = { commonIncome: 0, commonExpense: 0 };
@@ -74,7 +102,6 @@ export function loadState() {
     if (!Array.isArray(s.stoila)) s.stoila = [];
     if (typeof s.feed !== 'number') s.feed = 0;
     if (!s.feedLastChargedDay) s.feedLastChargedDay = null;
-    if (!s.encounter) s.encounter = { active: false, round: 1, turnIndex: 0, combatants: [] };
     s.members.forEach(m => {
       if (typeof m.fired !== 'boolean') m.fired = false;
       if (!m.type) m.type = 'Игрок';
@@ -97,6 +124,7 @@ export function loadState() {
     if (s.date.month > 12) s.date.month = 12;
     return s;
   } catch {
+    reportCorruption();
     return defaultState();
   }
 }

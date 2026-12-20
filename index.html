@@ -28,6 +28,7 @@
   <button data-modal="stoila">Стойла</button>
   <button data-modal="members">Состав</button>
   <button data-modal="personaj">Персонаж</button>
+  <button data-modal="music">🎵 Музыка</button>
 </div>
 
 <!-- ================= ЭНКАУНТЕР ================= -->
@@ -664,6 +665,36 @@
   </div>
 </div>
 
+<!-- ================= МУЗЫКА ================= -->
+<div class="modal-overlay" id="modal-music" style="display:none;">
+  <div class="modal music-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Музыка</h2>
+
+    <div class="music-player-head">
+      <div class="music-now-playing" id="music-now-playing">Сейчас играет: —</div>
+      <div class="music-controls">
+        <button type="button" id="btn-music-toggle" class="secondary music-control-btn" title="Пауза / продолжить" aria-label="Пауза / продолжить" disabled>▶</button>
+        <button type="button" id="btn-music-stop" class="secondary music-control-btn" title="Остановить музыку" disabled>⏹ Стоп</button>
+      </div>
+    </div>
+
+    <div id="music-categories-screen" class="music-screen">
+      <div class="section-title">Категории</div>
+      <div id="music-categories-list" class="row music-categories"></div>
+    </div>
+
+    <div id="music-tracks-screen" class="music-screen" style="display:none;">
+      <div class="music-tracks-head">
+        <button type="button" id="btn-music-back" class="secondary small">← Назад</button>
+        <span id="music-category-title" class="music-category-title"></span>
+      </div>
+      <div id="music-tracks-list" class="music-tracks-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= БИЗНЕС ================= -->
 <div class="modal-overlay" id="modal-business" style="display:none;">
   <div class="modal">
     <button class="modal-close" data-close>×</button>

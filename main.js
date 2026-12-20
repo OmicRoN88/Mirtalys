@@ -49,6 +49,10 @@ import {
   initReferenceHandlers
 } from './modules/reference.js';
 
+import {
+  initMusicHandlers
+} from './modules/music.js';
+
 window.__renderBank = renderBank;
 window.__renderExpenseInfo = renderExpenseInfo;
 window.__renderMissions = renderMissions;
@@ -117,6 +121,7 @@ initPersonajHandlers();
 initTravelHandlers();
 initEncounterHandlers();
 initReferenceHandlers();
+initMusicHandlers();
 
 updateDateDisplay();
 renderHeader();
