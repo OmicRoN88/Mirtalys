@@ -8,7 +8,22 @@ import {
   DND_CLASSES, DND_LEVELS
 } from './core.js';
 
+import { renderMembers } from './sostav.js';
+
 export function initPersonajHandlers() {
+  // Открытие формы создания персонажа из раздела «Состав»
+  const openBtn = $('btn-add-player');
+  if (openBtn) openBtn.addEventListener('click', () => {
+    const modal = $('modal-personaj');
+    if (!modal) return;
+    const errEl = $('personaj-error');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.style.color = '';
+    }
+    modal.style.display = 'flex';
+  });
+
   // Классы
   const classSel = $('personaj-class');
   if (classSel) {
@@ -114,6 +129,7 @@ function createPersonaj() {
   if ($('personaj-passive')) $('personaj-passive').value = '10';
   if ($('personaj-weight')) $('personaj-weight').value = '0';
 
+  renderMembers();
   if (typeof window.__renderBank === 'function') window.__renderBank();
   if (typeof window.__renderHeader === 'function') window.__renderHeader();
 

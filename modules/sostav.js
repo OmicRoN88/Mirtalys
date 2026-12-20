@@ -226,6 +226,18 @@ function saveCharacterCard() {
   m.weight = parseInt($('cc-weight').value, 10) || 0;
   m.info = $('cc-info').value;
 
+  // Синхронизируем бойца в энкаунтере, если персонаж уже добавлен в бой
+  if (state.encounter && Array.isArray(state.encounter.combatants)) {
+    state.encounter.combatants.forEach(c => {
+      if (c && c.refId === m.id) {
+        c.hp = m.hp;
+        c.maxHp = m.maxHp;
+        c.ac = m.ac;
+        c.passivePerception = m.passivePerception;
+      }
+    });
+  }
+
   persist();
   $('modal-character-card').style.display = 'none';
   renderMembers();
