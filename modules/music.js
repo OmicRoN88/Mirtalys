@@ -38,7 +38,7 @@ export function play(category, trackIndex) {
   if (!isSameTrack) {
     currentCategory = category;
     currentTrack = file;
-    a.src = MUSIC_FOLDER + file;
+    a.src = MUSIC_FOLDER + encodeURIComponent(category) + '/' + encodeURIComponent(file);
   } else {
     try { a.currentTime = 0; } catch (e) { /* источник ещё не загружен */ }
   }

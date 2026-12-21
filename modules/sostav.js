@@ -6,7 +6,7 @@ import {
   $, state, persist,
   escapeHtml, escapeAttr, cssEscape,
   ensureAccount, formatMoney,
-  DND_CLASSES, DND_LEVELS,
+  DND_CLASSES, HOMEBREW_CLASSES, CLASS_SEPARATOR, DND_LEVELS,
   getMaxPlayerLevel,
   createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows,
   createDefaultArmorProficiencies, createDefaultWeaponProficiencies, getPassivePerception
@@ -106,25 +106,32 @@ export function renderMembers() {
    КАРТОЧКА ПЕРСОНАЖА
    ============================================================ */
 
+function populateClassSelect(select) {
+  if (!select || select.options.length > 0) return;
+  DND_CLASSES.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    select.appendChild(opt);
+  });
+  const separator = document.createElement('option');
+  separator.disabled = true;
+  separator.value = '';
+  separator.textContent = CLASS_SEPARATOR;
+  select.appendChild(separator);
+  HOMEBREW_CLASSES.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    select.appendChild(opt);
+  });
+}
+
 function fillClassSelects(prefix) {
   const classSel = $(prefix + '-class');
   const class2Sel = $(prefix + '-class2');
-  if (classSel && classSel.options.length === 0) {
-    DND_CLASSES.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = c;
-      classSel.appendChild(opt);
-    });
-  }
-  if (class2Sel && class2Sel.options.length === 0) {
-    DND_CLASSES.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = c;
-      class2Sel.appendChild(opt);
-    });
-  }
+  populateClassSelect(classSel);
+  populateClassSelect(class2Sel);
   const levelSel = $(prefix + '-level');
   if (levelSel && levelSel.options.length === 0) {
     DND_LEVELS.forEach(l => {

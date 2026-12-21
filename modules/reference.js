@@ -2,24 +2,54 @@
    REFERENCE.JS — Справочники (Мирталис)
    Кнопка «Справочники» добавляется в главное меню автоматически.
    Стили окна — в style.css (классы .ref-*), здесь только логика.
-   Логика вкладок: клик по вкладке ВСЕГДА перерисовывает контент
-   заново — переключение по заглушкам не «ломает» раздел.
    ============================================================ */
 
+import { escapeHtml } from './core.js';
 import { DISEASES_INTRO, DISEASES } from './diseases-data.js';
+import {
+  CRIT_FAIL_TABLES, CONDITIONS, WILD_MAGIC_TABLES, CHASE_INFO_HTML
+} from './reference-data.js';
 
 const TABS = [
   { id: 'diseases',   name: 'Болезни' },
+  { id: 'crits',      name: 'Крит. провалы' },
+  { id: 'conditions', name: 'Состояния' },
+  { id: 'wild',       name: 'Дикая магия' },
+  { id: 'chase',      name: 'Погоня' },
   { id: 'spells',     name: 'Заклинания', soon: true },
-  { id: 'conditions', name: 'Состояния',  soon: true },
-  { id: 'chase',      name: 'Погоня',     soon: true },
   { id: 'feats',      name: 'Черты',      soon: true }
 ];
+
+const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
 
 let refWindow = null;
 let refTabsEl = null;
 let refContent = null;
 let currentTab = 'diseases';
+let subView = null; // { type: 'crit'|'wild', key }
+
+function createEmptyChaseSide() {
+  return [false, false, false];
+}
+
+function loadChaseProgress() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHASE_STORAGE_KEY));
+    const validSide = side => Array.isArray(side) && side.length === 3 && side.every(v => typeof v === 'boolean');
+    if (raw && validSide(raw.chaser) && validSide(raw.evader)) {
+      return { chaser: raw.chaser.slice(), evader: raw.evader.slice() };
+    }
+  } catch (e) { /* игнорируем повреждённое сохранение */ }
+  return { chaser: createEmptyChaseSide(), evader: createEmptyChaseSide() };
+}
+
+let chaseProgress = loadChaseProgress();
+
+function saveChaseProgress() {
+  try {
+    localStorage.setItem(CHASE_STORAGE_KEY, JSON.stringify(chaseProgress));
+  } catch (e) { /* localStorage недоступен */ }
+}
 
 /* ---------- Окно (создаётся лениво при первом открытии) ---------- */
 
@@ -50,18 +80,63 @@ function ensureWindow() {
     b.className = 'ref-tab';
     b.dataset.tab = t.id;
     b.textContent = t.soon ? `${t.name} (скоро)` : t.name;
-    b.addEventListener('click', () => renderTab(t.id));
+    b.addEventListener('click', () => {
+      subView = null;
+      renderTab(t.id);
+    });
     refTabsEl.appendChild(b);
   });
 
   refContent = document.createElement('div');
   refContent.className = 'ref-content';
-  // Делегирование: раскрытие вкладки болезни работает после любой перерисовки
+  // Делегирование: раскрытие строк, переходы внутри справочников, погоня
   refContent.addEventListener('click', e => {
     const head = e.target.closest('.ref-item-head');
-    if (!head) return;
-    const body = head.parentElement.querySelector('.ref-item-body');
-    if (body) body.hidden = !body.hidden;
+    if (head) {
+      const body = head.parentElement.querySelector('.ref-item-body');
+      if (body) body.hidden = !body.hidden;
+      return;
+    }
+
+    const critBtn = e.target.closest('[data-ref-crit]');
+    if (critBtn) {
+      subView = { type: 'crit', key: critBtn.dataset.refCrit };
+      renderTab(currentTab);
+      return;
+    }
+
+    const wildBtn = e.target.closest('[data-ref-wild]');
+    if (wildBtn) {
+      subView = { type: 'wild', key: wildBtn.dataset.refWild };
+      renderTab(currentTab);
+      return;
+    }
+
+    const backBtn = e.target.closest('[data-ref-back]');
+    if (backBtn) {
+      subView = null;
+      renderTab(currentTab);
+      return;
+    }
+
+    const chaseCell = e.target.closest('[data-chase-side]');
+    if (chaseCell) {
+      const side = chaseCell.dataset.chaseSide;
+      const index = parseInt(chaseCell.dataset.chaseIndex, 10);
+      if ((side === 'chaser' || side === 'evader') && index >= 0 && index < 3) {
+        chaseProgress[side][index] = !chaseProgress[side][index];
+        saveChaseProgress();
+        renderTab('chase');
+      }
+      return;
+    }
+
+    const chaseReset = e.target.closest('[data-chase-reset]');
+    if (chaseReset) {
+      chaseProgress = { chaser: createEmptyChaseSide(), evader: createEmptyChaseSide() };
+      saveChaseProgress();
+      renderTab('chase');
+    }
   });
 
   // Клик по затемнению закрывает окно
@@ -94,6 +169,10 @@ function renderTab(id) {
     return;
   }
   if (id === 'diseases') refContent.innerHTML = renderDiseases();
+  else if (id === 'crits') refContent.innerHTML = renderCrits();
+  else if (id === 'conditions') refContent.innerHTML = renderConditions();
+  else if (id === 'wild') refContent.innerHTML = renderWild();
+  else if (id === 'chase') refContent.innerHTML = renderChase();
 }
 
 function renderDiseases() {
@@ -107,6 +186,103 @@ function renderDiseases() {
     );
   });
   return parts.join('');
+}
+
+function renderCrits() {
+  if (subView && subView.type === 'crit' && CRIT_FAIL_TABLES[subView.key]) {
+    const table = CRIT_FAIL_TABLES[subView.key];
+    const rows = table.rows.map(row =>
+      `<tr><td class="ref-roll-cell">${row.roll}</td><td>${escapeHtml(row.text)}</td></tr>`
+    ).join('');
+    return `
+      <div class="ref-subhead">
+        <button type="button" class="secondary small" data-ref-back>← Назад</button>
+        <span class="ref-subtitle">${escapeHtml(table.title)}</span>
+      </div>
+      <table class="ref-table">
+        <thead><tr><th>к20</th><th>Эффект</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  const buttons = Object.entries(CRIT_FAIL_TABLES).map(([key, table]) =>
+    `<button type="button" class="ref-choice-btn" data-ref-crit="${key}">${escapeHtml(table.title)}</button>`
+  ).join('');
+  return `
+    <div class="ref-intro">Мастер просит игрока бросить 1d20 и сверяется с таблицей критического провала для нужного типа атаки.</div>
+    <div class="ref-choice-grid">${buttons}</div>`;
+}
+
+function renderConditions() {
+  const parts = [
+    `<div class="ref-intro">Нажмите на состояние, чтобы раскрыть его описание.</div>`
+  ];
+  CONDITIONS.forEach(c => {
+    parts.push(
+      `<div class="ref-item">` +
+        `<button class="ref-item-head">${escapeHtml(c.name)}</button>` +
+        `<div class="ref-item-body" hidden>${c.html}</div>` +
+      `</div>`
+    );
+  });
+  return parts.join('');
+}
+
+function renderWild() {
+  if (subView && subView.type === 'wild' && WILD_MAGIC_TABLES[subView.key]) {
+    const table = WILD_MAGIC_TABLES[subView.key];
+    const rows = table.rows.map(row =>
+      `<tr><td class="ref-roll-cell">${escapeHtml(row.roll)}</td><td>${escapeHtml(row.text).replace(/\n/g, '<br>')}</td></tr>`
+    ).join('');
+    return `
+      <div class="ref-subhead">
+        <button type="button" class="secondary small" data-ref-back>← Назад</button>
+        <span class="ref-subtitle">${escapeHtml(table.title)}</span>
+      </div>
+      <table class="ref-table">
+        <thead><tr><th>к100</th><th>Эффект</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  const buttons = Object.entries(WILD_MAGIC_TABLES).map(([key, table]) =>
+    `<button type="button" class="ref-choice-btn" data-ref-wild="${key}">${escapeHtml(table.title)}</button>`
+  ).join('');
+  return `
+    <div class="ref-intro">Игрок бросает 1d100, Мастер сверяется с таблицей эффекта дикой магии.</div>
+    <div class="ref-choice-grid">${buttons}</div>`;
+}
+
+function renderChaseSide(side, title) {
+  const values = chaseProgress[side];
+  const count = values.filter(Boolean).length;
+  const cells = [0, 1, 2].map(i =>
+    `<button type="button" class="chase-cell${values[i] ? ' filled' : ''}" data-chase-side="${side}" data-chase-index="${i}" title="Успех ${i + 1}" aria-label="${title}: успех ${i + 1}" aria-pressed="${values[i] ? 'true' : 'false'}"></button>`
+  ).join('');
+  let resultHtml = '';
+  if (count >= 3) {
+    resultHtml = side === 'chaser'
+      ? '<div class="chase-result chase-result-caught">Цель не смогла убежать — её догоняют!</div>'
+      : '<div class="chase-result chase-result-escaped">Существо благополучно избавилось от погони!</div>';
+  }
+  return `
+    <div class="chase-side">
+      <div class="chase-side-title">${title} <span>${count} / 3</span></div>
+      <div class="chase-cells">${cells}</div>
+      ${resultHtml}
+    </div>`;
+}
+
+function renderChase() {
+  return `
+    <div class="ref-intro">${CHASE_INFO_HTML}</div>
+    <div class="chase-board">
+      ${renderChaseSide('chaser', 'Догоняющий')}
+      ${renderChaseSide('evader', 'Убегающий')}
+    </div>
+    <div class="actions" style="margin-top: 12px;">
+      <button type="button" class="secondary small" data-chase-reset>Сбросить успехи</button>
+    </div>`;
 }
 
 /* ---------- Кнопка «Справочники» в меню ---------- */

@@ -327,4 +327,7 @@ export const DND_CLASSES = ['Артефактор', 'Бард', 'Варвар', 
                             'Друид', 'Жрец', 'Колдун', 'Монах', 'Паладин', 'Плут',
                             'Следопыт', 'Чародей'];
 
+export const HOMEBREW_CLASSES = ['Сородич'];
+export const CLASS_SEPARATOR = '──────── | Хоумбрю | ────────';
+
 export const DND_LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);

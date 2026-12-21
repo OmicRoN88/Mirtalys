@@ -5,7 +5,7 @@
 import {
   $, state, persist,
   ensureAccount,
-  DND_CLASSES, DND_LEVELS
+  DND_CLASSES, HOMEBREW_CLASSES, CLASS_SEPARATOR, DND_LEVELS
 } from './core.js';
 
 import { renderMembers } from './sostav.js';
@@ -29,24 +29,28 @@ export function initPersonajHandlers() {
   });
 
   // Классы
-  const classSel = $('personaj-class');
-  if (classSel) {
+  const populateClassSelect = select => {
+    if (!select) return;
     DND_CLASSES.forEach(c => {
       const opt = document.createElement('option');
       opt.value = c;
       opt.textContent = c;
-      classSel.appendChild(opt);
+      select.appendChild(opt);
     });
-  }
-  const class2Sel = $('personaj-class2');
-  if (class2Sel) {
-    DND_CLASSES.forEach(c => {
+    const separator = document.createElement('option');
+    separator.disabled = true;
+    separator.value = '';
+    separator.textContent = CLASS_SEPARATOR;
+    select.appendChild(separator);
+    HOMEBREW_CLASSES.forEach(c => {
       const opt = document.createElement('option');
       opt.value = c;
       opt.textContent = c;
-      class2Sel.appendChild(opt);
+      select.appendChild(opt);
     });
-  }
+  };
+  populateClassSelect($('personaj-class'));
+  populateClassSelect($('personaj-class2'));
 
   // Уровни
   const levelSel = $('personaj-level');
