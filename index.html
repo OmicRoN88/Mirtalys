@@ -41,6 +41,7 @@
         <button id="btn-add-players-enc" class="secondary small">Добавить игроков</button>
         <button id="btn-add-enemy-enc" class="danger small">Добавить врага</button>
         <button id="btn-next-turn" class="warn">Начать бой</button>
+        <button id="btn-encounter-history" class="secondary small">История</button>
         <button id="btn-finish-enc" class="secondary small">Закончить</button>
       </div>
     </div>
@@ -88,6 +89,17 @@
     <div class="actions" style="margin-top: 16px;">
       <button id="btn-reset-from-logs" class="danger">Сбросить</button>
       <button id="btn-close-logs" class="secondary">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-encounter-history" style="display:none;">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>История боя</h2>
+    <div id="encounter-history-content" class="enc-history-list" style="max-height: 420px; overflow-y: auto;"></div>
+    <div class="actions" style="margin-top: 16px;">
+      <button id="btn-close-encounter-history" class="secondary">Закрыть</button>
     </div>
   </div>
 </div>

@@ -53,7 +53,7 @@ function defaultState() {
     feedLastChargedDay: null,
     encounter: {
       active: false, round: 1, turnIndex: 0, combatants: [],
-      finished: false, logs: {}, surpriseSide: null
+      finished: false, logs: {}, history: [], surpriseSide: null
     }
   };
 }
@@ -71,10 +71,11 @@ export function loadState() {
     if (!isObject(s.encounter) || !Array.isArray(s.encounter.combatants)) {
       s.encounter = {
         active: false, round: 1, turnIndex: 0, combatants: [],
-        finished: false, logs: {}, surpriseSide: null
+        finished: false, logs: {}, history: [], surpriseSide: null
       };
     } else {
       if (!isObject(s.encounter.logs)) s.encounter.logs = {};
+      if (!Array.isArray(s.encounter.history)) s.encounter.history = [];
       if (typeof s.encounter.round !== 'number') s.encounter.round = 1;
       if (typeof s.encounter.turnIndex !== 'number') s.encounter.turnIndex = 0;
       if (typeof s.encounter.active !== 'boolean') s.encounter.active = false;

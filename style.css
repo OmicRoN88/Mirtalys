@@ -801,6 +801,14 @@ button.warn:hover { background: #d08030; }
 .enc-stats b.hp-full { color: var(--success); }
 .enc-stats b.hp-mid { color: var(--warning); }
 .enc-stats b.hp-low { color: var(--error); }
+.enc-stats b.hp-max-modified { color: var(--gold); }
+.enc-hp-max-delta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.enc-shield-icon { color: var(--gold); font-size: 0.95rem; }
 
 .enc-hp-clickable,
 .enc-ac-clickable {
@@ -865,6 +873,12 @@ button.warn:hover { background: #d08030; }
 .enc-status.warning { background: rgba(255, 184, 107, 0.2); color: var(--warning); }
 .enc-status.danger { background: rgba(255, 92, 108, 0.2); color: var(--error); }
 .enc-status.muted { background: rgba(138, 138, 160, 0.2); color: var(--text-dim); }
+.enc-status.enc-reaction-spent {
+  background: rgba(138, 138, 160, 0.2);
+  color: var(--text-dim);
+  text-decoration: line-through;
+  text-transform: lowercase;
+}
 
 .enc-extra-row {
   display: flex;
@@ -923,9 +937,9 @@ button.warn:hover { background: #d08030; }
 }
 .enc-condition-select {
   width: auto;
-  min-width: 220px;
+  min-width: 140px;
   padding: 4px 8px;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 .enc-active-conditions {
   display: flex;
@@ -947,9 +961,39 @@ button.warn:hover { background: #d08030; }
 .enc-actions {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-top: 8px;
   align-items: center;
+  overflow-x: auto;
+}
+.enc-actions button { white-space: nowrap; }
+.enc-reaction-btn.spent {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.enc-remove-btn {
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.enc-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.enc-history-round {
+  margin-top: 12px;
+  padding: 6px 0 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.enc-history-round:first-child { margin-top: 0; }
+.enc-history-item {
+  font-size: 0.86rem;
+  color: var(--text);
+  padding: 3px 0;
 }
 
 /* Спасброски */
@@ -1077,6 +1121,12 @@ button.warn:hover { background: #d08030; }
 }
 .enc-dmg-check:hover { color: var(--text); }
 .enc-dmg-check input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
+.enc-calc-dmg {
+  color: var(--text-dim);
+  font-weight: 600;
+  font-size: 0.9rem;
+  min-width: 24px;
+}
 
 
 /* ============================================================
