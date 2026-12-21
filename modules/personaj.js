@@ -124,6 +124,7 @@ function createPersonaj() {
     tools: sheet.tools,
     learnedWeapons: [],
     progress: [],
+    restActivityCount: 0,
     exhaustion: sheet.exhaustion,
     passivePerception: sheet.passivePerception,
     weight,

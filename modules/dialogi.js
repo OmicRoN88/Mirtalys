@@ -30,6 +30,29 @@ export function showConfirm(message, okText = 'Да', cancelText = 'Отмена
   });
 }
 
+export function showSaveChangesDialog() {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'dialog-overlay';
+    overlay.innerHTML = `
+      <div class="dialog">
+        <p>Сохранить изменения?</p>
+        <div class="dialog-actions">
+          <button class="secondary" data-cancel>Отмена</button>
+          <button class="danger" data-discard>Не сохранять</button>
+          <button class="success-btn" data-save>Сохранить</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    const finish = choice => { overlay.remove(); resolve(choice); };
+    overlay.querySelector('[data-save]').addEventListener('click', () => finish('save'));
+    overlay.querySelector('[data-discard]').addEventListener('click', () => finish('discard'));
+    overlay.querySelector('[data-cancel]').addEventListener('click', () => finish('cancel'));
+    overlay.addEventListener('click', e => { if (e.target === overlay) finish('cancel'); });
+  });
+}
+
 export function showPrompt(message, defaultValue = '') {
   return new Promise(resolve => {
     const overlay = document.createElement('div');

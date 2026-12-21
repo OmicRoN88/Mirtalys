@@ -9,7 +9,7 @@ import {
 } from './modules/date.js';
 
 import {
-  renderMembers, initSostavHandlers, collapseAllMembers
+  renderMembers, initSostavHandlers, collapseAllMembers, requestCloseCharacterCard
 } from './modules/sostav.js';
 
 import {
@@ -93,7 +93,13 @@ async function openModal(name) {
   if (name === 'encounter') { renderEncounter(); }
 }
 
-function closeModal(el) { el.style.display = 'none'; }
+function closeModal(el) {
+  if (el.id === 'modal-character-card') {
+    requestCloseCharacterCard();
+    return;
+  }
+  el.style.display = 'none';
+}
 
 function showError(id, msg) {
   const el = $(id);

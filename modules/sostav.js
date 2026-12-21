@@ -12,7 +12,7 @@ import {
   createDefaultArmorProficiencies, createDefaultWeaponProficiencies, getPassivePerception
 } from './core.js';
 
-import { showConfirm } from './dialogi.js';
+import { showConfirm, showSaveChangesDialog } from './dialogi.js';
 
 import {
   renderCharacterSheetEditor, readCharacterSheet
@@ -44,7 +44,6 @@ function buildMemberSubtitle(m) {
   }
   const lvl = getEffectiveLevel(m);
   if (lvl) parts.push(`${lvl} уровень`);
-  if (m.position) parts.push(`Профессия: ${m.position}`);
   return parts.join('. ');
 }
 
@@ -75,44 +74,21 @@ export function renderMembers() {
 
     const roleLabel = m.fired ? 'Уволен' : m.type;
     const subtitle = buildMemberSubtitle(m);
-    const arrow = m.expanded ? '▲' : '▼';
-
-    const expandedPart = m.expanded ? `
-      <div class="field" style="margin-top: 10px;">
-        <label>Краткая информация</label>
-        <textarea disabled style="opacity: 0.8; cursor: default;">${escapeHtml(m.info)}</textarea>
-      </div>
-      <div class="actions" style="margin-top: 12px;">
-        <button class="small success-btn" data-open-card="${m.id}">Карточка</button>
-        <button class="danger small" data-fire="${m.id}">Уволить</button>
-      </div>
-    ` : '';
 
     card.innerHTML = `
-      <div class="mc-head" data-toggle="${m.id}">
-        <div>
+      <div class="member-row">
+        <div class="member-info">
           <span class="mc-name">${escapeHtml(m.name)}</span>
           <span class="mc-role ${m.type === 'Игрок' ? 'player' : 'npc'}">${roleLabel}</span>
           ${subtitle ? `<div class="mc-titles"><span>${escapeHtml(subtitle)}</span></div>` : ''}
         </div>
-        <span class="mc-arrow">${arrow}</span>
-      </div>
-      <div class="mc-body ${m.expanded ? 'open' : ''}">
-        ${expandedPart}
+        <div class="member-row-actions">
+          <button class="small success-btn" data-open-card="${m.id}">Карточка</button>
+          <button class="danger small" data-fire="${m.id}">Уволить</button>
+        </div>
       </div>
     `;
     list.appendChild(card);
-  });
-
-  list.querySelectorAll('[data-toggle]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      if (e.target.closest('button')) return;
-      const m = state.members.find(x => x.id === el.dataset.toggle);
-      if (!m) return;
-      m.expanded = !m.expanded;
-      persist();
-      renderMembers();
-    });
   });
 
   list.querySelectorAll('[data-open-card]').forEach(el => {
@@ -158,6 +134,42 @@ function fillClassSelects(prefix) {
   }
 }
 
+let cardInitialSnapshot = '';
+
+function getCardSnapshot() {
+  const modal = $('modal-character-card');
+  if (!modal) return '';
+  const fields = Array.from(modal.querySelectorAll('input, select, textarea'))
+    .filter(el => !el.matches('[data-language-select], [data-tool-select]'))
+    .map(el => {
+      const key = el.id || [el.dataset.ability, el.dataset.armorProf, el.dataset.weaponProf].filter(Boolean).join('_');
+      if (el.type === 'checkbox') return `${key}:${el.checked ? '1' : '0'}`;
+      return `${key}:${el.value}`;
+    });
+  const skillStates = Array.from(modal.querySelectorAll('[data-skill-toggle]')).map(el => `${el.dataset.skillToggle}:${el.dataset.state}`);
+  const saveStates = Array.from(modal.querySelectorAll('[data-save-toggle]')).map(el => `${el.dataset.saveToggle}:${el.dataset.state}`);
+  const sheet = $('cc-sheet');
+  const exhaustion = sheet ? (sheet.dataset.exhaustion || '0') : '0';
+  const tags = Array.from(modal.querySelectorAll('[data-tag-item]')).map(el => `${el.dataset.tagItem}:${el.dataset.value}`);
+  const class2Visible = $('cc-class2-wrapper') ? $('cc-class2-wrapper').style.display : '';
+  return JSON.stringify({ fields, skillStates, saveStates, exhaustion, tags, class2Visible });
+}
+
+export async function requestCloseCharacterCard() {
+  const modal = $('modal-character-card');
+  if (!modal || modal.style.display === 'none') return;
+  if (getCardSnapshot() === cardInitialSnapshot) {
+    modal.style.display = 'none';
+    return;
+  }
+  const choice = await showSaveChangesDialog();
+  if (choice === 'save') {
+    saveCharacterCard();
+  } else if (choice === 'discard') {
+    modal.style.display = 'none';
+  }
+}
+
 function openCharacterCard(id) {
   const m = state.members.find(x => x.id === id);
   if (!m) return;
@@ -190,6 +202,7 @@ function openCharacterCard(id) {
   const errEl = $('cc-error');
   if (errEl) errEl.textContent = '';
 
+  cardInitialSnapshot = getCardSnapshot();
   modal.style.display = 'flex';
 }
 
@@ -256,6 +269,7 @@ function saveCharacterCard() {
   }
 
   persist();
+  cardInitialSnapshot = '';
   $('modal-character-card').style.display = 'none';
   renderMembers();
   if (typeof window.__renderBank === 'function') window.__renderBank();
@@ -282,7 +296,7 @@ export function addNPC() {
     savingThrows: createDefaultSavingThrows(),
     armorProficiencies: createDefaultArmorProficiencies(),
     weaponProficiencies: createDefaultWeaponProficiencies(),
-    languages: [], tools: [], learnedWeapons: [], progress: [],
+    languages: [], tools: [], learnedWeapons: [], progress: [], restActivityCount: 0,
     exhaustion: 0,
     passivePerception: getPassivePerception(abilities, skills, level),
     weight: 0, speed: 30
@@ -337,9 +351,7 @@ export function initSostavHandlers() {
     if (memberId) openProgressionForMember(memberId);
   });
   const btnCancel = $('btn-cancel-character-card');
-  if (btnCancel) btnCancel.addEventListener('click', () => {
-    $('modal-character-card').style.display = 'none';
-  });
+  if (btnCancel) btnCancel.addEventListener('click', requestCloseCharacterCard);
 
   // Мультикласс в карточке
   const ccAdd = $('cc-add-class');

@@ -5,12 +5,12 @@
 import {
   $, state, persist, escapeHtml, escapeAttr,
   ABILITIES, SKILLS,
-  getAbilityModifier, getAbilityCheckModifier, getPassivePerception
+  getAbilityModifier, getAbilityCheckModifier, getPassivePerception, getProficiencyBonus
 } from './core.js';
 
 import { showConfirm } from './dialogi.js';
 
-import { SUBTABLES } from './travel-data.js';
+import { LANGUAGES, TOOL_OPTIONS, WEAPON_OPTIONS } from './character-options.js';
 
 import { renderCharacterSheetEditor } from './character-sheet.js';
 
@@ -31,25 +31,6 @@ const ARMOR_TRAINING = {
 };
 const ARMOR_ORDER = ['light', 'medium', 'heavy', 'shield'];
 
-const TOOL_SUGGESTIONS = [
-  'Воровские инструменты',
-  'Набор взломщика',
-  'Набор травника',
-  'Набор отравителя',
-  'Инструменты кузнеца',
-  'Инструменты плотника',
-  'Инструменты алхимика',
-  'Инструменты картографа',
-  'Инструменты ювелира',
-  'Инструменты кожевника',
-  'Инструменты каменщика',
-  'Инструменты пивовара',
-  'Инструменты повара',
-  'Инструменты художника',
-  'Музыкальный инструмент'
-];
-
-let cachedWeapons = null;
 let currentMemberId = null;
 let view = 'categories';
 let currentCategory = null;
@@ -82,6 +63,9 @@ function ensureMemberData(member) {
   if (!Array.isArray(member.languages)) member.languages = [];
   if (!Array.isArray(member.tools)) member.tools = [];
   if (!Array.isArray(member.learnedWeapons)) member.learnedWeapons = [];
+  if (typeof member.restActivityCount !== 'number' || !Number.isFinite(member.restActivityCount)) {
+    member.restActivityCount = 0;
+  }
   if (!member.armorProficiencies || typeof member.armorProficiencies !== 'object') {
     member.armorProficiencies = { light: false, medium: false, heavy: false, shield: false };
   }
@@ -90,16 +74,7 @@ function ensureMemberData(member) {
 }
 
 function getWeapons() {
-  if (!cachedWeapons) {
-    const equipment = (SUBTABLES && Array.isArray(SUBTABLES.EQUIPMENT)) ? SUBTABLES.EQUIPMENT : [];
-    cachedWeapons = equipment
-      .filter(item => item && item.type === 'Оружие')
-      .map(item => ({
-        name: item.name,
-        ability: /Боеприпас|Фехтовальное/i.test(String(item.prop || '')) ? 'dex' : 'str'
-      }));
-  }
-  return cachedWeapons;
+  return WEAPON_OPTIONS;
 }
 
 function countLearnedSkills(member) {
@@ -305,7 +280,8 @@ async function deleteCard(cardId) {
   persist();
   if (currentCardId === cardId) {
     currentCardId = null;
-    view = currentCategory ? 'category' : 'categories';
+    view = 'categories';
+    currentCategory = null;
   }
   renderProgress();
 }
@@ -316,8 +292,19 @@ async function deleteCard(cardId) {
 
 function renderCategories(member) {
   const cards = member.progress || [];
+  const pb = getProficiencyBonus(member.level || 1);
+  const used = Math.max(0, Math.min(pb, Number(member.restActivityCount) || 0));
+  const restFull = used >= pb;
   return `
     <div class="progress-character">Персонаж: <b>${escapeHtml(member.name)}</b>${cards.length ? ` · активных обучений: ${cards.length}` : ''}</div>
+    ${flashMessage ? `<div class="progress-flash">${escapeHtml(flashMessage)}</div>` : ''}
+    <div class="progress-rest${restFull ? ' complete' : ''}">
+      <div class="progress-rest-head">
+        <span>Деятельность за отдых: <b>${used} / ${pb}</b></span>
+        ${used > 0 ? '<button type="button" class="small secondary" data-progress-reset-rest>Новый отдых</button>' : ''}
+      </div>
+      ${restFull ? `<div class="progress-rest-done">Персонаж ${escapeHtml(member.name)} закончил обучение в этот отдых</div>` : ''}
+    </div>
     <div class="progress-grid">
       ${CATEGORIES.map(cat => {
         const count = cards.filter(card => card && card.type === cat.id).length;
@@ -327,6 +314,10 @@ function renderCategories(member) {
             <span>${count ? `Обучений: ${count}` : 'Нет активных обучений'}</span>
           </button>`;
       }).join('')}
+    </div>
+    <div class="section-title">Обучения</div>
+    <div class="progress-cards-list">
+      ${cards.length ? cards.map(card => renderCardRow(card, member)).join('') : '<div class="empty">Нет активных обучений</div>'}
     </div>
   `;
 }
@@ -376,13 +367,18 @@ function renderCreateForm(type, member) {
   if (type === 'tool') {
     const count = member.tools.length;
     const dc = 8 + count;
+    const activeNames = new Set((member.progress || []).filter(card => card.type === 'tool').map(card => String(card.targetKey).toLowerCase()));
+    const available = TOOL_OPTIONS.filter(tool =>
+      !member.tools.some(known => sameKey(known, tool)) && !activeNames.has(tool.toLowerCase()));
+    if (!available.length) return '<div class="progress-create"><div class="empty">Все инструменты из списка уже изучены или в обучении</div></div>';
     return `
       <div class="progress-create">
         <div class="progress-formula">Изучено инструментов: <b>${count}</b>. Сл = 8 + ${count} = <b>${dc}</b>, нужно успехов: <b>${dc}</b>.</div>
         <div class="field">
           <label>Инструмент</label>
-          <input type="text" list="progress-tool-suggestions" data-progress-new="toolName" placeholder="Название инструмента">
-          <datalist id="progress-tool-suggestions">${TOOL_SUGGESTIONS.map(tool => `<option value="${escapeAttr(tool)}"></option>`).join('')}</datalist>
+          <select data-progress-new="toolName">
+            ${available.map(tool => `<option value="${escapeAttr(tool)}">${escapeHtml(tool)}</option>`).join('')}
+          </select>
         </div>
         <button type="button" class="small" data-progress-create="tool">Начать обучение</button>
         <div class="error" data-progress-create-error></div>
@@ -391,10 +387,19 @@ function renderCreateForm(type, member) {
 
   if (type === 'language') {
     const stats = getLanguageStats(member);
+    const activeNames = new Set((member.progress || []).filter(card => card.type === 'language').map(card => String(card.targetKey).toLowerCase()));
+    const available = LANGUAGES.filter(lang =>
+      !member.languages.some(known => sameKey(known, lang)) && !activeNames.has(lang.toLowerCase()));
+    if (!available.length) return '<div class="progress-create"><div class="empty">Все языки из списка уже изучены или в обучении</div></div>';
     return `
       <div class="progress-create">
         <div class="progress-formula">Изучено языков: <b>${stats.known}</b>. Сл = 20 − ${stats.known} = <b>${stats.dc}</b>. Время (дней) = ${stats.dc} × (10 − (${stats.intMod})) = <b>${stats.timeDays} дн.</b>, нужно успехов: <b>${stats.timeDays}</b>.</div>
-        <div class="field"><label>Новый язык</label><input type="text" data-progress-new="languageName" placeholder="Например, Эльфийский"></div>
+        <div class="field">
+          <label>Новый язык</label>
+          <select data-progress-new="languageName">
+            ${available.map(lang => `<option value="${escapeAttr(lang)}">${escapeHtml(lang)}</option>`).join('')}
+          </select>
+        </div>
         <button type="button" class="small" data-progress-create="language">Начать обучение</button>
         <div class="error" data-progress-create-error></div>
       </div>`;
@@ -461,16 +466,22 @@ function renderCreateForm(type, member) {
   return '';
 }
 
-function renderCardRow(card) {
+function renderCardRow(card, member) {
   const percent = card.required > 0 ? Math.min(100, Math.round(card.successes / card.required * 100)) : 0;
   const complete = card.successes >= card.required;
+  const cat = CATEGORIES.find(item => item.id === card.type);
+  const pb = getProficiencyBonus(member.level || 1);
+  const used = Number(member.restActivityCount) || 0;
+  const restFull = used >= pb;
+  const finishDisabled = card.restDone || restFull;
   return `
-    <div class="progress-card${complete ? ' complete' : ''}">
+    <div class="progress-card${complete ? ' complete' : ''}${card.restDone ? ' rest-done' : ''}">
       <button type="button" class="progress-card-main" data-progress-open="${card.id}">
-        <div class="progress-card-title">${escapeHtml(card.title)}${card.mentor ? ' <span class="progress-mentor-badge">наставник</span>' : ''}</div>
-        <div class="progress-card-meta">Сл ${card.dc} · Успехов: ${card.successes}/${card.required}${card.type === 'language' ? ` · ${card.timeDays} дн.` : ''}</div>
+        <div class="progress-card-title">${escapeHtml(card.title)}${card.mentor ? ' <span class="progress-mentor-badge">наставник</span>' : ''}${card.restDone ? ' <span class="progress-rest-badge">зачтено</span>' : ''}</div>
+        <div class="progress-card-meta">${cat ? cat.label : ''} · Сл ${card.dc} · Успехов: ${card.successes}/${card.required}${card.type === 'language' ? ` · ${card.timeDays} дн.` : ''}</div>
         <div class="progress-bar"><div class="progress-bar-fill" style="width:${percent}%"></div></div>
       </button>
+      <button type="button" class="small ${card.restDone ? 'secondary' : 'success-btn'} progress-finish-btn" data-progress-finish="${card.id}" ${finishDisabled ? 'disabled' : ''} title="${restFull && !card.restDone ? 'Лимит деятельности за отдых исчерпан' : 'Засчитать деятельность за отдых'}">${card.restDone ? 'Завершено' : 'Завершить'}</button>
       <button type="button" class="small secondary progress-delete-btn" data-progress-delete="${card.id}" title="Удалить обучение" aria-label="Удалить обучение">🗑</button>
     </div>`;
 }
@@ -478,18 +489,12 @@ function renderCardRow(card) {
 function renderCategory(member, categoryId) {
   const cat = CATEGORIES.find(item => item.id === categoryId);
   if (!cat) return '';
-  const cards = (member.progress || []).filter(card => card && card.type === categoryId);
   return `
     <div class="progress-head">
       <button type="button" class="secondary small" data-progress-back="categories">← Назад</button>
       <span class="progress-title">${cat.label}</span>
     </div>
-    ${flashMessage ? `<div class="progress-flash">${escapeHtml(flashMessage)}</div>` : ''}
-    ${renderCreateForm(categoryId, member)}
-    <div class="section-title">Карточки обучения</div>
-    <div class="progress-cards-list">
-      ${cards.length ? cards.map(renderCardRow).join('') : '<div class="empty">Нет активных обучений этого раздела</div>'}
-    </div>`;
+    ${renderCreateForm(categoryId, member)}`;
 }
 
 function renderDetail(member, card) {
@@ -497,9 +502,13 @@ function renderDetail(member, card) {
   for (let i = 0; i < card.required; i++) {
     cells.push(`<button type="button" class="progress-cell${i < card.successes ? ' filled' : ''}" data-progress-cell="${i}" title="Отметить +1 успех" aria-label="Успех ${i + 1}"></button>`);
   }
+  const pb = getProficiencyBonus(member.level || 1);
+  const used = Number(member.restActivityCount) || 0;
+  const restFull = used >= pb;
+  const finishDisabled = card.restDone || restFull;
   return `
     <div class="progress-head">
-      <button type="button" class="secondary small" data-progress-back="category">← Назад</button>
+      <button type="button" class="secondary small" data-progress-back="categories">← Назад</button>
       <span class="progress-title">${escapeHtml(card.title)}</span>
       <button type="button" class="small secondary progress-delete-btn" data-progress-delete="${card.id}" title="Удалить обучение" aria-label="Удалить обучение">🗑</button>
     </div>
@@ -520,6 +529,7 @@ function renderDetail(member, card) {
     </div>
     <div class="progress-cells">${cells.join('')}</div>
     <div class="actions progress-detail-actions">
+      <button type="button" class="small ${card.restDone ? 'secondary' : 'success-btn'}" data-progress-finish="${card.id}" ${finishDisabled ? 'disabled' : ''} title="${restFull && !card.restDone ? 'Лимит деятельности за отдых исчерпан' : 'Засчитать деятельность за отдых'}">${card.restDone ? 'Завершено' : 'Завершить'}</button>
       <button type="button" class="success-btn" data-progress-apply="${card.id}" ${card.successes >= card.required ? '' : 'disabled'}>Применить</button>
     </div>
     <div class="error" data-progress-detail-error></div>`;
@@ -593,7 +603,10 @@ function handleCreate(type) {
   }
   member.progress.push(result.card);
   persist();
-  flashMessage = '';
+  currentCardId = null;
+  currentCategory = null;
+  view = 'categories';
+  flashMessage = `Создано обучение: ${result.card.title}`;
   renderProgress();
 }
 
@@ -606,8 +619,34 @@ function handleApply() {
   const title = card.title;
   applyCard(member, card);
   currentCardId = null;
-  view = currentCategory ? 'category' : 'categories';
+  currentCategory = null;
+  view = 'categories';
   flashMessage = `Применено: ${title}`;
+  renderProgress();
+}
+
+function handleFinishCard(cardId) {
+  const member = getMember();
+  if (!member) return;
+  const card = member.progress.find(item => item.id === cardId);
+  if (!card || card.restDone) return;
+  const pb = getProficiencyBonus(member.level || 1);
+  const used = Number(member.restActivityCount) || 0;
+  if (used >= pb) return;
+  card.restDone = true;
+  member.restActivityCount = used + 1;
+  persist();
+  renderProgress();
+}
+
+function handleResetRest() {
+  const member = getMember();
+  if (!member) return;
+  member.restActivityCount = 0;
+  (member.progress || []).forEach(card => {
+    if (card) card.restDone = false;
+  });
+  persist();
   renderProgress();
 }
 
@@ -629,14 +668,9 @@ function handleClick(e) {
 
   const backBtn = target.closest('[data-progress-back]');
   if (backBtn) {
-    if (backBtn.dataset.progressBack === 'categories') {
-      view = 'categories';
-      currentCategory = null;
-      currentCardId = null;
-    } else {
-      view = 'category';
-      currentCardId = null;
-    }
+    view = 'categories';
+    currentCategory = null;
+    currentCardId = null;
     flashMessage = '';
     renderProgress();
     return;
@@ -654,6 +688,18 @@ function handleClick(e) {
   const deleteBtn = target.closest('[data-progress-delete]');
   if (deleteBtn) {
     deleteCard(deleteBtn.dataset.progressDelete);
+    return;
+  }
+
+  const finishBtn = target.closest('[data-progress-finish]');
+  if (finishBtn) {
+    handleFinishCard(finishBtn.dataset.progressFinish);
+    return;
+  }
+
+  const resetRestBtn = target.closest('[data-progress-reset-rest]');
+  if (resetRestBtn) {
+    handleResetRest();
     return;
   }
 

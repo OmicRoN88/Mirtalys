@@ -300,6 +300,22 @@ button.warn:hover { background: #d08030; }
 .mc-body .row { margin-top: 10px; }
 .mc-body textarea { min-height: 80px; }
 
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  flex-wrap: wrap;
+}
+.member-info { flex: 1; min-width: 170px; }
+.member-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 /* ============================================================
    БАНК
    ============================================================ */
@@ -1896,6 +1912,41 @@ button.warn:hover { background: #d08030; }
 .progress-detail-actions { margin-top: 4px; }
 .progress-detail-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.progress-rest {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.progress-rest.complete { border-color: var(--success); background: rgba(74, 222, 128, 0.08); }
+.progress-rest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+.progress-rest-done {
+  margin-top: 6px;
+  color: var(--success);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.progress-rest-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(74, 222, 128, 0.18);
+  color: var(--success);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.progress-finish-btn { flex-shrink: 0; white-space: nowrap; }
+.progress-finish-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
 /* ---------- Дополнительные блоки карточки персонажа ---------- */
 
 .char-extra-grid {
@@ -1970,5 +2021,6 @@ button.warn:hover { background: #d08030; }
 }
 .char-tag-remove:hover { background: transparent; color: var(--error); }
 .char-tag-add { display: flex; gap: 6px; align-items: center; }
-.char-tag-add input { flex: 1; padding: 6px 8px; font-size: 0.85rem; }
+.char-tag-add input,
+.char-tag-add select { flex: 1; min-width: 0; padding: 6px 8px; font-size: 0.85rem; }
 .char-tag-add button { flex-shrink: 0; }

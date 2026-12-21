@@ -235,6 +235,8 @@ export function loadState() {
       if (!Array.isArray(m.learnedWeapons)) m.learnedWeapons = [];
       if (!Array.isArray(m.progress)) m.progress = [];
       m.progress = m.progress.filter(p => p && typeof p === 'object');
+      if (typeof m.restActivityCount !== 'number' || !Number.isFinite(m.restActivityCount)) m.restActivityCount = 0;
+      m.restActivityCount = Math.max(0, Math.round(m.restActivityCount));
       if (!m.armorProficiencies || typeof m.armorProficiencies !== 'object' || Array.isArray(m.armorProficiencies)) m.armorProficiencies = createDefaultArmorProficiencies();
       ['light', 'medium', 'heavy', 'shield'].forEach(key => { m.armorProficiencies[key] = !!m.armorProficiencies[key]; });
       if (!m.weaponProficiencies || typeof m.weaponProficiencies !== 'object' || Array.isArray(m.weaponProficiencies)) m.weaponProficiencies = createDefaultWeaponProficiencies();

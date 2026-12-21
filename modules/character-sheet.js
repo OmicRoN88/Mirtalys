@@ -10,6 +10,8 @@ import {
   getSavingThrowModifier, getEffectiveSpeed, getExhaustionPenalty, getExhaustionLevel
 } from './core.js';
 
+import { LANGUAGES, TOOL_OPTIONS } from './character-options.js';
+
 function formatSigned(n) {
   return (n >= 0 ? '+' : '') + n;
 }
@@ -226,7 +228,7 @@ export function renderCharacterSheetEditor(prefix, member = null) {
         <div class="char-extra-title">Языки (<span data-language-count>${languages.length}</span>)</div>
         <div class="char-tag-list" data-language-list></div>
         <div class="char-tag-add">
-          <input type="text" data-language-input placeholder="Название языка">
+          <select data-language-select></select>
           <button type="button" class="small secondary" data-add-language>Добавить</button>
         </div>
       </div>
@@ -234,7 +236,7 @@ export function renderCharacterSheetEditor(prefix, member = null) {
         <div class="char-extra-title">Инструменты (<span data-tool-count>${tools.length}</span>)</div>
         <div class="char-tag-list" data-tool-list></div>
         <div class="char-tag-add">
-          <input type="text" data-tool-input placeholder="Название инструмента">
+          <select data-tool-select></select>
           <button type="button" class="small secondary" data-add-tool>Добавить</button>
         </div>
       </div>
@@ -250,11 +252,30 @@ export function renderCharacterSheetEditor(prefix, member = null) {
     if (toolEl) toolEl.textContent = toolCount;
   };
 
-  const setupTagList = (kind, initialValues, listSelector, inputSelector, addSelector) => {
+  const setupTagList = (kind, initialValues, options, listSelector, selectSelector, addSelector) => {
     const list = container.querySelector(listSelector);
-    const input = container.querySelector(inputSelector);
+    const select = container.querySelector(selectSelector);
     const addBtn = container.querySelector(addSelector);
-    if (!list || !input || !addBtn) return;
+    if (!list || !select || !addBtn) return;
+
+    const refreshSelect = () => {
+      const known = new Set(Array.from(list.querySelectorAll('[data-tag-item]')).map(el => el.dataset.value.toLowerCase()));
+      const available = options.filter(opt => !known.has(String(opt).toLowerCase()));
+      select.innerHTML = '';
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = available.length ? 'Выберите из списка...' : 'Все уже добавлены';
+      select.appendChild(placeholder);
+      available.forEach(opt => {
+        const option = document.createElement('option');
+        option.value = opt;
+        option.textContent = opt;
+        select.appendChild(option);
+      });
+      select.disabled = !available.length;
+      addBtn.disabled = !available.length;
+    };
+
     const appendTag = name => {
       const tag = document.createElement('span');
       tag.className = 'char-tag';
@@ -271,30 +292,26 @@ export function renderCharacterSheetEditor(prefix, member = null) {
       removeBtn.addEventListener('click', () => {
         tag.remove();
         updateExtraCounts();
+        refreshSelect();
       });
       tag.appendChild(removeBtn);
       list.appendChild(tag);
     };
     initialValues.forEach(name => appendTag(String(name)));
+    refreshSelect();
     const addCurrent = () => {
-      const name = input.value.trim();
+      const name = select.value;
       if (!name) return;
       const exists = Array.from(list.querySelectorAll('[data-tag-item]')).some(el => el.dataset.value.toLowerCase() === name.toLowerCase());
       if (!exists) appendTag(name);
-      input.value = '';
       updateExtraCounts();
+      refreshSelect();
     };
     addBtn.addEventListener('click', addCurrent);
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        addCurrent();
-      }
-    });
   };
 
-  setupTagList('language', languages, '[data-language-list]', '[data-language-input]', '[data-add-language]');
-  setupTagList('tool', tools, '[data-tool-list]', '[data-tool-input]', '[data-add-tool]');
+  setupTagList('language', languages, LANGUAGES, '[data-language-list]', '[data-language-select]', '[data-add-language]');
+  setupTagList('tool', tools, TOOL_OPTIONS, '[data-tool-list]', '[data-tool-select]', '[data-add-tool]');
 
   container.querySelectorAll('[data-ability]').forEach(input => {
     input.addEventListener('input', () => updateCharacterSheet(prefix));
