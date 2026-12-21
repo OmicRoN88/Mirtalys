@@ -8,7 +8,8 @@ import {
   ensureAccount, formatMoney,
   DND_CLASSES, DND_LEVELS,
   getMaxPlayerLevel,
-  createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows, getPassivePerception
+  createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows,
+  createDefaultArmorProficiencies, createDefaultWeaponProficiencies, getPassivePerception
 } from './core.js';
 
 import { showConfirm } from './dialogi.js';
@@ -16,6 +17,8 @@ import { showConfirm } from './dialogi.js';
 import {
   renderCharacterSheetEditor, readCharacterSheet
 } from './character-sheet.js';
+
+import { openProgressionForMember } from './progression.js';
 
 /* ============================================================
    ВСПОМОГАТЕЛЬНЫЕ
@@ -230,6 +233,10 @@ function saveCharacterCard() {
   m.abilities = sheet.abilities;
   m.skills = sheet.skills;
   m.savingThrows = sheet.savingThrows;
+  m.armorProficiencies = sheet.armorProficiencies;
+  m.weaponProficiencies = sheet.weaponProficiencies;
+  m.languages = sheet.languages;
+  m.tools = sheet.tools;
   m.exhaustion = sheet.exhaustion;
   m.passivePerception = sheet.passivePerception;
   m.weight = parseInt($('cc-weight').value, 10) || 0;
@@ -273,6 +280,9 @@ export function addNPC() {
     hp: 10, maxHp: 10, ac: 10,
     abilities, skills,
     savingThrows: createDefaultSavingThrows(),
+    armorProficiencies: createDefaultArmorProficiencies(),
+    weaponProficiencies: createDefaultWeaponProficiencies(),
+    languages: [], tools: [], learnedWeapons: [], progress: [],
     exhaustion: 0,
     passivePerception: getPassivePerception(abilities, skills, level),
     weight: 0, speed: 30
@@ -323,8 +333,8 @@ export function initSostavHandlers() {
   if (btnSave) btnSave.addEventListener('click', saveCharacterCard);
   const btnProgress = $('btn-character-progress');
   if (btnProgress) btnProgress.addEventListener('click', () => {
-    const modal = $('modal-character-progress');
-    if (modal) modal.style.display = 'flex';
+    const memberId = $('cc-id') ? $('cc-id').value : '';
+    if (memberId) openProgressionForMember(memberId);
   });
   const btnCancel = $('btn-cancel-character-card');
   if (btnCancel) btnCancel.addEventListener('click', () => {

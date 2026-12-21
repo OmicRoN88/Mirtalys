@@ -5,6 +5,7 @@
 import {
   $, ABILITIES, SKILLS,
   createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows,
+  createDefaultArmorProficiencies, createDefaultWeaponProficiencies,
   getProficiencyBonus, getAbilityCheckModifier, getSkillModifier, getPassivePerception,
   getSavingThrowModifier, getEffectiveSpeed, getExhaustionPenalty, getExhaustionLevel
 } from './core.js';
@@ -34,8 +35,12 @@ function readSheetState(prefix) {
   const abilities = createDefaultAbilities();
   const skills = createDefaultSkills();
   const savingThrows = createDefaultSavingThrows();
+  const armorProficiencies = createDefaultArmorProficiencies();
+  const weaponProficiencies = createDefaultWeaponProficiencies();
+  const languages = [];
+  const tools = [];
   let exhaustion = 0;
-  if (!container) return { abilities, skills, savingThrows, exhaustion };
+  if (!container) return { abilities, skills, savingThrows, armorProficiencies, weaponProficiencies, languages, tools, exhaustion };
 
   exhaustion = parseInt(container.dataset.exhaustion, 10) || 0;
   container.querySelectorAll('[data-ability]').forEach(input => {
@@ -48,7 +53,19 @@ function readSheetState(prefix) {
   container.querySelectorAll('[data-save-toggle]').forEach(btn => {
     savingThrows[btn.dataset.saveToggle] = btn.dataset.state === '1';
   });
-  return { abilities, skills, savingThrows, exhaustion };
+  container.querySelectorAll('[data-armor-prof]').forEach(cb => {
+    armorProficiencies[cb.dataset.armorProf] = cb.checked;
+  });
+  container.querySelectorAll('[data-weapon-prof]').forEach(cb => {
+    weaponProficiencies[cb.dataset.weaponProf] = cb.checked;
+  });
+  container.querySelectorAll('[data-tag-item="language"]').forEach(el => {
+    if (el.dataset.value) languages.push(el.dataset.value);
+  });
+  container.querySelectorAll('[data-tag-item="tool"]').forEach(el => {
+    if (el.dataset.value) tools.push(el.dataset.value);
+  });
+  return { abilities, skills, savingThrows, armorProficiencies, weaponProficiencies, languages, tools, exhaustion };
 }
 
 export function updateCharacterSheet(prefix) {
@@ -134,6 +151,10 @@ export function renderCharacterSheetEditor(prefix, member = null) {
   const abilities = (member && member.abilities) ? member.abilities : createDefaultAbilities();
   const skills = (member && member.skills) ? member.skills : createDefaultSkills();
   const savingThrows = (member && member.savingThrows) ? member.savingThrows : createDefaultSavingThrows();
+  const armorProfs = (member && member.armorProficiencies) ? member.armorProficiencies : createDefaultArmorProficiencies();
+  const weaponProfs = (member && member.weaponProficiencies) ? member.weaponProficiencies : createDefaultWeaponProficiencies();
+  const languages = (member && Array.isArray(member.languages)) ? member.languages : [];
+  const tools = (member && Array.isArray(member.tools)) ? member.tools : [];
   const exhaustion = member && typeof member.exhaustion === 'number'
     ? Math.max(0, Math.min(6, Math.round(member.exhaustion)))
     : 0;
@@ -185,7 +206,95 @@ export function renderCharacterSheetEditor(prefix, member = null) {
           </div>`;
       }).join('')}
     </div>
+    <div class="char-extra-grid">
+      <div class="char-extra-block">
+        <div class="char-extra-title">Владения снаряжением</div>
+        <div class="char-prof-group">
+          <div class="char-prof-label">Доспехи</div>
+          <div class="char-prof-checks">
+            ${[['light', 'Лёгкие'], ['medium', 'Средние'], ['heavy', 'Тяжёлые'], ['shield', 'Щит']].map(([key, label]) => `<label class="char-check"><input type="checkbox" data-armor-prof="${key}" ${armorProfs[key] ? 'checked' : ''}> ${label}</label>`).join('')}
+          </div>
+        </div>
+        <div class="char-prof-group">
+          <div class="char-prof-label">Оружие</div>
+          <div class="char-prof-checks">
+            ${[['simple', 'Простое'], ['martial', 'Воинское'], ['other', 'Другое']].map(([key, label]) => `<label class="char-check"><input type="checkbox" data-weapon-prof="${key}" ${weaponProfs[key] ? 'checked' : ''}> ${label}</label>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="char-extra-block">
+        <div class="char-extra-title">Языки (<span data-language-count>${languages.length}</span>)</div>
+        <div class="char-tag-list" data-language-list></div>
+        <div class="char-tag-add">
+          <input type="text" data-language-input placeholder="Название языка">
+          <button type="button" class="small secondary" data-add-language>Добавить</button>
+        </div>
+      </div>
+      <div class="char-extra-block">
+        <div class="char-extra-title">Инструменты (<span data-tool-count>${tools.length}</span>)</div>
+        <div class="char-tag-list" data-tool-list></div>
+        <div class="char-tag-add">
+          <input type="text" data-tool-input placeholder="Название инструмента">
+          <button type="button" class="small secondary" data-add-tool>Добавить</button>
+        </div>
+      </div>
+    </div>
   `;
+
+  const updateExtraCounts = () => {
+    const langCount = container.querySelectorAll('[data-tag-item="language"]').length;
+    const toolCount = container.querySelectorAll('[data-tag-item="tool"]').length;
+    const langEl = container.querySelector('[data-language-count]');
+    const toolEl = container.querySelector('[data-tool-count]');
+    if (langEl) langEl.textContent = langCount;
+    if (toolEl) toolEl.textContent = toolCount;
+  };
+
+  const setupTagList = (kind, initialValues, listSelector, inputSelector, addSelector) => {
+    const list = container.querySelector(listSelector);
+    const input = container.querySelector(inputSelector);
+    const addBtn = container.querySelector(addSelector);
+    if (!list || !input || !addBtn) return;
+    const appendTag = name => {
+      const tag = document.createElement('span');
+      tag.className = 'char-tag';
+      tag.dataset.tagItem = kind;
+      tag.dataset.value = name;
+      const text = document.createElement('span');
+      text.textContent = name;
+      tag.appendChild(text);
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'char-tag-remove';
+      removeBtn.textContent = '×';
+      removeBtn.title = 'Удалить';
+      removeBtn.addEventListener('click', () => {
+        tag.remove();
+        updateExtraCounts();
+      });
+      tag.appendChild(removeBtn);
+      list.appendChild(tag);
+    };
+    initialValues.forEach(name => appendTag(String(name)));
+    const addCurrent = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      const exists = Array.from(list.querySelectorAll('[data-tag-item]')).some(el => el.dataset.value.toLowerCase() === name.toLowerCase());
+      if (!exists) appendTag(name);
+      input.value = '';
+      updateExtraCounts();
+    };
+    addBtn.addEventListener('click', addCurrent);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCurrent();
+      }
+    });
+  };
+
+  setupTagList('language', languages, '[data-language-list]', '[data-language-input]', '[data-add-language]');
+  setupTagList('tool', tools, '[data-tool-list]', '[data-tool-input]', '[data-add-tool]');
 
   container.querySelectorAll('[data-ability]').forEach(input => {
     input.addEventListener('input', () => updateCharacterSheet(prefix));
@@ -235,11 +344,15 @@ export function renderCharacterSheetEditor(prefix, member = null) {
 export function readCharacterSheet(prefix) {
   const levelSel = $(prefix + '-level');
   const level = parseInt(levelSel ? levelSel.value : 1, 10) || 1;
-  const { abilities, skills, savingThrows, exhaustion } = readSheetState(prefix);
+  const { abilities, skills, savingThrows, armorProficiencies, weaponProficiencies, languages, tools, exhaustion } = readSheetState(prefix);
   return {
     abilities,
     skills,
     savingThrows,
+    armorProficiencies,
+    weaponProficiencies,
+    languages,
+    tools,
     exhaustion,
     level,
     passivePerception: getPassivePerception(abilities, skills, level, exhaustion)

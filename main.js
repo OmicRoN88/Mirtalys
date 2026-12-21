@@ -53,6 +53,10 @@ import {
   initMusicHandlers
 } from './modules/music.js';
 
+import {
+  initProgressionHandlers
+} from './modules/progression.js';
+
 window.__renderBank = renderBank;
 window.__renderExpenseInfo = renderExpenseInfo;
 window.__renderMissions = renderMissions;
@@ -122,6 +126,7 @@ initTravelHandlers();
 initEncounterHandlers();
 initReferenceHandlers();
 initMusicHandlers();
+initProgressionHandlers();
 
 updateDateDisplay();
 renderHeader();

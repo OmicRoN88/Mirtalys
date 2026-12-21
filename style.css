@@ -1696,3 +1696,279 @@ button.warn:hover { background: #d08030; }
 }
 .progress-option b { color: var(--text); font-size: 0.95rem; }
 .progress-option span { color: var(--text-dim); font-size: 0.8rem; }
+
+.progress-option-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.progress-option-btn:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+.progress-character {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+.progress-character b { color: var(--text); }
+
+.progress-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.progress-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--gold);
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.progress-head .progress-delete-btn { margin-left: auto; }
+
+.progress-flash {
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: 8px;
+  color: var(--success);
+  font-size: 0.85rem;
+}
+
+.progress-create {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.progress-create .row { margin-bottom: 0; }
+.progress-formula {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.progress-formula b { color: var(--text); }
+.progress-create > button { align-self: flex-start; }
+
+.progress-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.progress-card {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.progress-card-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.progress-card-main:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+.progress-card.complete .progress-card-main { border-color: var(--success); }
+.progress-card-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+  margin-bottom: 4px;
+}
+.progress-card-meta {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.progress-mentor-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 184, 107, 0.2);
+  color: var(--warning);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.progress-bar {
+  height: 6px;
+  background: var(--panel);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.2s;
+}
+.progress-card.complete .progress-bar-fill { background: var(--success); }
+.progress-delete-btn {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.progress-detail-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.progress-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 110px;
+}
+.progress-detail-item span {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.progress-detail-item b { font-size: 0.92rem; color: var(--text); }
+.progress-detail-check { flex: 1; min-width: 180px; }
+.progress-mentor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--text);
+  cursor: pointer;
+  margin-bottom: 12px;
+  user-select: none;
+}
+.progress-mentor-toggle input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
+.progress-success-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+.progress-success-row input[type="number"] { width: 90px; padding: 6px 8px; }
+.progress-success-total { color: var(--text-dim); }
+
+.progress-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.progress-cell {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 4px;
+}
+.progress-cell:hover { background: var(--panel-2); border-color: var(--accent); }
+.progress-cell.filled { background: var(--success); border-color: var(--success); }
+.progress-detail-actions { margin-top: 4px; }
+.progress-detail-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- Дополнительные блоки карточки персонажа ---------- */
+
+.char-extra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.char-extra-block {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.char-extra-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+.char-prof-group { display: flex; flex-direction: column; gap: 4px; }
+.char-prof-label {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.char-prof-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.char-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.char-check input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
+.char-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 22px;
+}
+.char-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.char-tag-remove {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 0 2px;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  font-weight: 700;
+}
+.char-tag-remove:hover { background: transparent; color: var(--error); }
+.char-tag-add { display: flex; gap: 6px; align-items: center; }
+.char-tag-add input { flex: 1; padding: 6px 8px; font-size: 0.85rem; }
+.char-tag-add button { flex-shrink: 0; }

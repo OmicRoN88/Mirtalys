@@ -86,6 +86,14 @@ export function createDefaultSavingThrows() {
   return savingThrows;
 }
 
+export function createDefaultArmorProficiencies() {
+  return { light: false, medium: false, heavy: false, shield: false };
+}
+
+export function createDefaultWeaponProficiencies() {
+  return { simple: false, martial: false, other: false };
+}
+
 export function getExhaustionLevel(exhaustion) {
   return Math.max(0, Math.min(6, Math.round(Number(exhaustion) || 0)));
 }
@@ -222,6 +230,15 @@ export function loadState() {
       });
       if (!m.savingThrows || typeof m.savingThrows !== 'object' || Array.isArray(m.savingThrows)) m.savingThrows = createDefaultSavingThrows();
       ABILITIES.forEach(ab => { m.savingThrows[ab.key] = !!m.savingThrows[ab.key]; });
+      if (!Array.isArray(m.languages)) m.languages = [];
+      if (!Array.isArray(m.tools)) m.tools = [];
+      if (!Array.isArray(m.learnedWeapons)) m.learnedWeapons = [];
+      if (!Array.isArray(m.progress)) m.progress = [];
+      m.progress = m.progress.filter(p => p && typeof p === 'object');
+      if (!m.armorProficiencies || typeof m.armorProficiencies !== 'object' || Array.isArray(m.armorProficiencies)) m.armorProficiencies = createDefaultArmorProficiencies();
+      ['light', 'medium', 'heavy', 'shield'].forEach(key => { m.armorProficiencies[key] = !!m.armorProficiencies[key]; });
+      if (!m.weaponProficiencies || typeof m.weaponProficiencies !== 'object' || Array.isArray(m.weaponProficiencies)) m.weaponProficiencies = createDefaultWeaponProficiencies();
+      ['simple', 'martial', 'other'].forEach(key => { m.weaponProficiencies[key] = !!m.weaponProficiencies[key]; });
       if (typeof m.exhaustion !== 'number' || !Number.isFinite(m.exhaustion)) m.exhaustion = 0;
       m.exhaustion = Math.max(0, Math.min(6, Math.round(m.exhaustion)));
       m.passivePerception = getPassivePerception(m.abilities, m.skills, m.level, m.exhaustion);
