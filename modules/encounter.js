@@ -472,7 +472,7 @@ function openDamageModal(sourceId, mode) {
           <span class="enc-target-hp">HP ${c.hp}/${c.maxHp}</span>
           ${thpHtml}
         </label>
-        <span class="enc-target-checks">${checkboxes}${mode === 'damage' ? `<span class="enc-calc-dmg" data-calc-dmg="${c.id}"></span>` : ''}</span>
+        <span class="enc-target-checks">${mode === 'damage' ? `<span class="enc-calc-dmg" data-calc-dmg="${c.id}"></span>` : ''}${checkboxes}</span>
         ${dead ? '<span class="hint">(мертв)</span>' : ''}
       </div>
     `;
@@ -612,10 +612,9 @@ export function renderEncounter() {
     if (surprised) statusBadges += `<span class="enc-status muted">Неожиданность</span>`;
     if (unconscious) statusBadges += `<span class="enc-status danger">Без сознания</span>`;
     if (stable) statusBadges += `<span class="enc-status warning">Стабилизирован</span>`;
-    if (c.reaction) statusBadges += `<span class="enc-status enc-reaction-spent">реакция</span>`;
     if (c.conditions) {
-      c.conditions.forEach(cond => {
-        statusBadges += `<span class="enc-status warning">${escapeHtml(cond)}</span>`;
+      c.conditions.forEach((cond, i) => {
+        statusBadges += `<span class="enc-status warning enc-cond-badge">${escapeHtml(cond)} <button type="button" class="enc-cond-remove" data-remove-cond="${c.id}" data-cond-idx="${i}" title="Снять состояние" aria-label="Снять состояние">×</button></span>`;
       });
     }
 
@@ -671,13 +670,6 @@ export function renderEncounter() {
             ${(unconscious || stable) && !c.isEnemy ? `<button class="small warn" data-stabilize="${c.id}">Стабилизирован</button>` : ''}
             <button class="small secondary enc-remove-btn" data-remove="${c.id}" title="Удалить из боя" aria-label="Удалить из боя">🗑</button>
           </div>
-          ${c.conditions && c.conditions.length ? `
-            <div class="enc-active-conditions">
-              ${c.conditions.map((cond, i) => `
-                <span class="enc-condition-tag">${escapeHtml(cond)} <button class="small danger" data-remove-cond="${c.id}" data-cond-idx="${i}" style="padding: 0 4px; font-size: 0.7rem;">×</button></span>
-              `).join('')}
-            </div>
-          ` : ''}
           ${deathSavesHtml}
         </div>
       </div>
@@ -685,6 +677,7 @@ export function renderEncounter() {
 
     const thpHtml = c.tempHp > 0 ? `; <span style="color: var(--accent);">THP: ${c.tempHp}</span>` : '';
     const concentrationBadge = c.concentration ? `<span class="enc-concentration-badge" title="Концентрация">Концентрация</span>` : '';
+    const reactionBadge = c.reaction ? `<span class="enc-reaction-badge" title="Реакция потрачена">реакция</span>` : '';
     const passiveHtml = c.passivePerception
       ? `<span class="enc-passive" title="Пассивное восприятие">👁 ${c.passivePerception}</span>`
       : '';
@@ -706,6 +699,7 @@ export function renderEncounter() {
             ${lowHp ? '<span class="enc-bloodied">Окровавлен</span>' : ''}
           </span>
           ${concentrationBadge}
+          ${reactionBadge}
           <span class="enc-arrow">${expanded ? '▲' : '▼'}</span>
         </div>
         ${statusBadges ? `<div class="enc-statuses">${statusBadges}</div>` : ''}
