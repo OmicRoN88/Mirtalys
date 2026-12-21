@@ -57,11 +57,11 @@ export const SKILLS = [
   { key: 'investigation', label: 'Анализ', ability: 'int' },
   { key: 'nature', label: 'Природа', ability: 'int' },
   { key: 'religion', label: 'Религия', ability: 'int' },
-  { key: 'animalHandling', label: 'Уход за животными', ability: 'wis' },
-  { key: 'insight', label: 'Проницательность', ability: 'wis' },
-  { key: 'medicine', label: 'Медицина', ability: 'wis' },
   { key: 'perception', label: 'Восприятие', ability: 'wis' },
   { key: 'survival', label: 'Выживание', ability: 'wis' },
+  { key: 'medicine', label: 'Медицина', ability: 'wis' },
+  { key: 'insight', label: 'Проницательность', ability: 'wis' },
+  { key: 'animalHandling', label: 'Уход за животными', ability: 'wis' },
   { key: 'deception', label: 'Обман', ability: 'cha' },
   { key: 'intimidation', label: 'Запугивание', ability: 'cha' },
   { key: 'performance', label: 'Выступление', ability: 'cha' },
@@ -78,6 +78,28 @@ export function createDefaultSkills() {
   const skills = {};
   SKILLS.forEach(skill => { skills[skill.key] = 0; });
   return skills;
+}
+
+export function createDefaultSavingThrows() {
+  const savingThrows = {};
+  ABILITIES.forEach(ab => { savingThrows[ab.key] = false; });
+  return savingThrows;
+}
+
+export function getSavingThrowModifier(abilities, savingThrows, abilityKey, level) {
+  const score = abilities && abilities[abilityKey] !== undefined ? abilities[abilityKey] : 10;
+  const base = getAbilityModifier(score);
+  const proficient = !!(savingThrows && savingThrows[abilityKey]);
+  return base + (proficient ? getProficiencyBonus(level) : 0);
+}
+
+// Истощение (D&D 5e, 6 уровней): 2+ — скорость вдвое ниже, 5+ — скорость 0
+export function getEffectiveSpeed(baseSpeed, exhaustion) {
+  const speed = Number(baseSpeed) || 0;
+  const level = Math.max(0, Math.min(6, Number(exhaustion) || 0));
+  if (level >= 5) return 0;
+  if (level >= 2) return Math.floor(speed / 2);
+  return speed;
 }
 
 export function getProficiencyBonus(level) {
@@ -187,8 +209,13 @@ export function loadState() {
         const value = m.skills[skill.key];
         if (value !== 0 && value !== 1 && value !== 2) m.skills[skill.key] = 0;
       });
+      if (!m.savingThrows || typeof m.savingThrows !== 'object' || Array.isArray(m.savingThrows)) m.savingThrows = createDefaultSavingThrows();
+      ABILITIES.forEach(ab => { m.savingThrows[ab.key] = !!m.savingThrows[ab.key]; });
+      if (typeof m.exhaustion !== 'number' || !Number.isFinite(m.exhaustion)) m.exhaustion = 0;
+      m.exhaustion = Math.max(0, Math.min(6, Math.round(m.exhaustion)));
       m.passivePerception = getPassivePerception(m.abilities, m.skills, m.level);
       if (typeof m.weight !== 'number') m.weight = 0;
+      if (typeof m.speed !== 'number' || !Number.isFinite(m.speed)) m.speed = 30;
       delete m.status;
       delete m.statusDate;
     });

@@ -8,7 +8,7 @@ import {
   ensureAccount, formatMoney,
   DND_CLASSES, DND_LEVELS,
   getMaxPlayerLevel,
-  createDefaultAbilities, createDefaultSkills, getPassivePerception
+  createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows, getPassivePerception
 } from './core.js';
 
 import { showConfirm } from './dialogi.js';
@@ -167,7 +167,6 @@ function openCharacterCard(id) {
   $('cc-id').value = m.id;
   $('cc-name').value = m.name;
   $('cc-species').value = m.species || '';
-  $('cc-position').value = m.position || '';
   $('cc-level').value = m.level || 1;
   $('cc-class').value = (m.classes && m.classes[0]) ? m.classes[0] : DND_CLASSES[0];
   const c2 = (m.classes && m.classes[1]) ? m.classes[1] : '';
@@ -182,6 +181,7 @@ function openCharacterCard(id) {
   $('cc-maxhp').value = m.maxHp || 10;
   $('cc-ac').value = m.ac || 10;
   $('cc-weight').value = m.weight || 0;
+  $('cc-speed').value = m.speed !== undefined ? m.speed : 30;
   $('cc-info').value = m.info || '';
   renderCharacterSheetEditor('cc', m);
   const errEl = $('cc-error');
@@ -216,7 +216,6 @@ function saveCharacterCard() {
   }
 
   m.species = $('cc-species').value.trim();
-  m.position = $('cc-position').value.trim();
   m.level = parseInt($('cc-level').value, 10) || 1;
   const cls1 = $('cc-class').value;
   const cls2Visible = $('cc-class2-wrapper').style.display !== 'none';
@@ -230,8 +229,11 @@ function saveCharacterCard() {
   const sheet = readCharacterSheet('cc');
   m.abilities = sheet.abilities;
   m.skills = sheet.skills;
+  m.savingThrows = sheet.savingThrows;
+  m.exhaustion = sheet.exhaustion;
   m.passivePerception = sheet.passivePerception;
   m.weight = parseInt($('cc-weight').value, 10) || 0;
+  m.speed = parseInt($('cc-speed').value, 10) || 0;
   m.info = $('cc-info').value;
 
   // Синхронизируем бойца в энкаунтере, если персонаж уже добавлен в бой
@@ -270,8 +272,10 @@ export function addNPC() {
     level,
     hp: 10, maxHp: 10, ac: 10,
     abilities, skills,
+    savingThrows: createDefaultSavingThrows(),
+    exhaustion: 0,
     passivePerception: getPassivePerception(abilities, skills, level),
-    weight: 0
+    weight: 0, speed: 30
   });
   persist();
   renderMembers();

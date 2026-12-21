@@ -85,7 +85,6 @@ function createPersonaj() {
 
   const name = $('personaj-name').value.trim();
   const species = $('personaj-species').value.trim();
-  const position = $('personaj-position').value.trim();
   const class1 = $('personaj-class').value;
   const class2Visible = $('personaj-class2-wrapper').style.display !== 'none';
   const class2 = class2Visible ? $('personaj-class2').value : '';
@@ -93,6 +92,7 @@ function createPersonaj() {
   const maxHp = parseInt($('personaj-maxhp').value, 10) || 10;
   const ac = parseInt($('personaj-ac').value, 10) || 10;
   const weight = parseInt($('personaj-weight').value, 10) || 0;
+  const speed = parseInt($('personaj-speed').value, 10) || 0;
   const info = $('personaj-info').value;
   const sheet = readCharacterSheet('personaj');
 
@@ -108,7 +108,7 @@ function createPersonaj() {
   state.members.push({
     id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
     name, type: 'Игрок', fired: false,
-    rank: '', position, info, expanded: false,
+    rank: '', position: '', info, expanded: false,
     species,
     classes,
     level,
@@ -117,8 +117,11 @@ function createPersonaj() {
     ac,
     abilities: sheet.abilities,
     skills: sheet.skills,
+    savingThrows: sheet.savingThrows,
+    exhaustion: sheet.exhaustion,
     passivePerception: sheet.passivePerception,
-    weight
+    weight,
+    speed
   });
   ensureAccount(name);
   persist();
@@ -126,7 +129,6 @@ function createPersonaj() {
   // Очистка формы
   $('personaj-name').value = '';
   $('personaj-species').value = '';
-  $('personaj-position').value = '';
   $('personaj-info').value = '';
   if ($('personaj-level')) $('personaj-level').value = '1';
   if ($('personaj-class')) $('personaj-class').selectedIndex = 0;
@@ -135,6 +137,7 @@ function createPersonaj() {
   if ($('personaj-maxhp')) $('personaj-maxhp').value = '10';
   if ($('personaj-ac')) $('personaj-ac').value = '10';
   if ($('personaj-weight')) $('personaj-weight').value = '0';
+  if ($('personaj-speed')) $('personaj-speed').value = '30';
   renderCharacterSheetEditor('personaj', null);
 
   renderMembers();

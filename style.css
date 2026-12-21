@@ -1474,17 +1474,77 @@ button.warn:hover { background: #d08030; }
    КАРТОЧКА ПЕРСОНАЖА: ХАРАКТЕРИСТИКИ И НАВЫКИ
    ============================================================ */
 
+.char-main-row {
+  grid-template-columns: 1.5fr 1.2fr 0.8fr 0.85fr 0.9fr 0.8fr 0.85fr;
+  gap: 8px;
+  align-items: end;
+}
+.char-main-row .field label { font-size: 0.68rem; letter-spacing: 0.2px; }
+.char-main-row input, .char-main-row select { padding: 7px 8px; font-size: 0.88rem; }
+
+.char-sheet-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
 .char-sheet-pb {
   font-size: 0.82rem;
   color: var(--text-dim);
   text-align: right;
-  margin-bottom: 8px;
+  white-space: nowrap;
 }
+.char-exhaustion-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.char-exhaustion-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.char-exhaustion-cells {
+  display: flex;
+  gap: 5px;
+}
+.char-exhaustion-cell {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  background: var(--panel-2);
+  border: 2px solid var(--border);
+  border-radius: 5px;
+}
+.char-exhaustion-cell:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+.char-exhaustion-cell.filled {
+  background: var(--warning);
+  border-color: var(--warning);
+}
+.char-exhaustion-effects {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  flex-basis: 100%;
+}
+
 .char-ability-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .char-ability-grid { grid-template-columns: 1fr; }
+  .char-main-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .char-ability-block {
   background: var(--panel-2);
@@ -1516,6 +1576,61 @@ button.warn:hover { background: #d08030; }
   font-weight: 700;
   color: var(--gold);
   font-size: 0.95rem;
+}
+.char-save-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.char-save-toggle {
+  width: 30px;
+  min-width: 30px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  line-height: 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+.char-save-toggle:hover {
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+.char-save-toggle.state-1 {
+  color: var(--success);
+  border-color: var(--success);
+}
+.char-save-box { pointer-events: none; }
+.char-save-label {
+  flex: 1;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.char-save-mod {
+  min-width: 30px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--text);
+}
+.char-ability-mod.has-disadv,
+.char-skill-mod.has-disadv,
+.char-save-mod.has-disadv {
+  color: var(--warning);
+}
+.char-ability-mod.has-disadv::after,
+.char-skill-mod.has-disadv::after,
+.char-save-mod.has-disadv::after {
+  content: ' ⚠';
+  font-size: 0.72rem;
 }
 .char-skill-list {
   display: flex;
