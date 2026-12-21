@@ -86,20 +86,31 @@ export function createDefaultSavingThrows() {
   return savingThrows;
 }
 
-export function getSavingThrowModifier(abilities, savingThrows, abilityKey, level) {
+export function getExhaustionLevel(exhaustion) {
+  return Math.max(0, Math.min(6, Math.round(Number(exhaustion) || 0)));
+}
+
+// D&D 2024: каждый уровень истощения даёт −2 ко всем броскам d20
+export function getExhaustionPenalty(exhaustion) {
+  return 2 * getExhaustionLevel(exhaustion);
+}
+
+export function getSavingThrowModifier(abilities, savingThrows, abilityKey, level, exhaustion = 0) {
   const score = abilities && abilities[abilityKey] !== undefined ? abilities[abilityKey] : 10;
   const base = getAbilityModifier(score);
   const proficient = !!(savingThrows && savingThrows[abilityKey]);
-  return base + (proficient ? getProficiencyBonus(level) : 0);
+  return base + (proficient ? getProficiencyBonus(level) : 0) - getExhaustionPenalty(exhaustion);
 }
 
-// Истощение (D&D 5e, 6 уровней): 2+ — скорость вдвое ниже, 5+ — скорость 0
+export function getAbilityCheckModifier(abilities, abilityKey, exhaustion = 0) {
+  const score = abilities && abilities[abilityKey] !== undefined ? abilities[abilityKey] : 10;
+  return getAbilityModifier(score) - getExhaustionPenalty(exhaustion);
+}
+
+// D&D 2024: скорость снижается на 5 футов за каждый уровень истощения
 export function getEffectiveSpeed(baseSpeed, exhaustion) {
   const speed = Number(baseSpeed) || 0;
-  const level = Math.max(0, Math.min(6, Number(exhaustion) || 0));
-  if (level >= 5) return 0;
-  if (level >= 2) return Math.floor(speed / 2);
-  return speed;
+  return Math.max(0, speed - 5 * getExhaustionLevel(exhaustion));
 }
 
 export function getProficiencyBonus(level) {
@@ -113,16 +124,16 @@ export function getAbilityModifier(score) {
   return Math.floor((value - 10) / 2);
 }
 
-export function getSkillModifier(abilities, skills, skillKey, level) {
+export function getSkillModifier(abilities, skills, skillKey, level, exhaustion = 0) {
   const skill = SKILLS.find(s => s.key === skillKey);
   if (!skill) return 0;
   const score = abilities && abilities[skill.ability] !== undefined ? abilities[skill.ability] : 10;
   const state = skills && (skills[skillKey] === 1 || skills[skillKey] === 2) ? skills[skillKey] : 0;
-  return getAbilityModifier(score) + state * getProficiencyBonus(level);
+  return getAbilityModifier(score) + state * getProficiencyBonus(level) - getExhaustionPenalty(exhaustion);
 }
 
-export function getPassivePerception(abilities, skills, level) {
-  return 10 + getSkillModifier(abilities, skills, 'perception', level);
+export function getPassivePerception(abilities, skills, level, exhaustion = 0) {
+  return 10 + getSkillModifier(abilities, skills, 'perception', level, exhaustion);
 }
 
 function defaultState() {
@@ -213,7 +224,7 @@ export function loadState() {
       ABILITIES.forEach(ab => { m.savingThrows[ab.key] = !!m.savingThrows[ab.key]; });
       if (typeof m.exhaustion !== 'number' || !Number.isFinite(m.exhaustion)) m.exhaustion = 0;
       m.exhaustion = Math.max(0, Math.min(6, Math.round(m.exhaustion)));
-      m.passivePerception = getPassivePerception(m.abilities, m.skills, m.level);
+      m.passivePerception = getPassivePerception(m.abilities, m.skills, m.level, m.exhaustion);
       if (typeof m.weight !== 'number') m.weight = 0;
       if (typeof m.speed !== 'number' || !Number.isFinite(m.speed)) m.speed = 30;
       delete m.status;

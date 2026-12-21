@@ -5,8 +5,8 @@
 import {
   $, ABILITIES, SKILLS,
   createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows,
-  getProficiencyBonus, getAbilityModifier, getSkillModifier, getPassivePerception,
-  getSavingThrowModifier, getEffectiveSpeed
+  getProficiencyBonus, getAbilityCheckModifier, getSkillModifier, getPassivePerception,
+  getSavingThrowModifier, getEffectiveSpeed, getExhaustionPenalty, getExhaustionLevel
 } from './core.js';
 
 function formatSigned(n) {
@@ -20,11 +20,11 @@ function parseScore(value) {
 
 function buildExhaustionEffects(level, effectiveSpeed) {
   const parts = [`Скорость: ${effectiveSpeed} фт.`];
-  if (level >= 1) parts.push('помеха к проверкам характеристик');
-  if (level >= 2 && level < 5) parts.push('скорость вдвое меньше');
-  if (level >= 3) parts.push('помеха к броскам атаки и спасброскам');
-  if (level >= 4) parts.push('максимум хитов вдвое меньше');
-  if (level >= 5) parts.push('скорость 0');
+  if (level > 0) {
+    const penalty = getExhaustionPenalty(level);
+    parts.push(`−${penalty} ко всем броскам d20 (проверки, атаки, спасброски)`);
+    parts.push(`−${5 * getExhaustionLevel(level)} фт. к скорости`);
+  }
   if (level >= 6) parts.push('смерть');
   return parts.join(' · ');
 }
@@ -76,14 +76,14 @@ export function updateCharacterSheet(prefix) {
     effectsEl.textContent = buildExhaustionEffects(exhaustion, getEffectiveSpeed(baseSpeed, exhaustion));
   }
 
-  const checkDisadv = exhaustion >= 1;
-  const saveDisadv = exhaustion >= 3;
+  const hasPenalty = exhaustion > 0;
+  const penaltyTitle = hasPenalty ? `Штраф от истощения: −${getExhaustionPenalty(exhaustion)} к броскам d20` : '';
 
   container.querySelectorAll('[data-ability-mod]').forEach(el => {
     const key = el.dataset.abilityMod;
-    el.textContent = formatSigned(getAbilityModifier(abilities[key]));
-    el.classList.toggle('has-disadv', checkDisadv);
-    el.title = checkDisadv ? 'Помеха к проверкам характеристики (истощение)' : '';
+    el.textContent = formatSigned(getAbilityCheckModifier(abilities, key, exhaustion));
+    el.classList.toggle('has-exhaustion', hasPenalty);
+    el.title = penaltyTitle;
   });
 
   container.querySelectorAll('[data-save-toggle]').forEach(btn => {
@@ -99,9 +99,9 @@ export function updateCharacterSheet(prefix) {
 
   container.querySelectorAll('[data-save-mod]').forEach(el => {
     const key = el.dataset.saveMod;
-    el.textContent = formatSigned(getSavingThrowModifier(abilities, savingThrows, key, level));
-    el.classList.toggle('has-disadv', saveDisadv);
-    el.title = saveDisadv ? 'Помеха к спасброскам (истощение)' : '';
+    el.textContent = formatSigned(getSavingThrowModifier(abilities, savingThrows, key, level, exhaustion));
+    el.classList.toggle('has-exhaustion', hasPenalty);
+    el.title = penaltyTitle;
   });
 
   container.querySelectorAll('[data-skill-toggle]').forEach(btn => {
@@ -121,9 +121,9 @@ export function updateCharacterSheet(prefix) {
 
   container.querySelectorAll('[data-skill-mod]').forEach(el => {
     const key = el.dataset.skillMod;
-    el.textContent = formatSigned(getSkillModifier(abilities, skills, key, level));
-    el.classList.toggle('has-disadv', checkDisadv);
-    el.title = checkDisadv ? 'Помеха к проверкам навыка (истощение)' : '';
+    el.textContent = formatSigned(getSkillModifier(abilities, skills, key, level, exhaustion));
+    el.classList.toggle('has-exhaustion', hasPenalty);
+    el.title = penaltyTitle;
   });
 }
 
@@ -242,6 +242,6 @@ export function readCharacterSheet(prefix) {
     savingThrows,
     exhaustion,
     level,
-    passivePerception: getPassivePerception(abilities, skills, level)
+    passivePerception: getPassivePerception(abilities, skills, level, exhaustion)
   };
 }

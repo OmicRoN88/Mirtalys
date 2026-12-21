@@ -1621,16 +1621,10 @@ button.warn:hover { background: #d08030; }
   font-weight: 700;
   color: var(--text);
 }
-.char-ability-mod.has-disadv,
-.char-skill-mod.has-disadv,
-.char-save-mod.has-disadv {
+.char-ability-mod.has-exhaustion,
+.char-skill-mod.has-exhaustion,
+.char-save-mod.has-exhaustion {
   color: var(--warning);
-}
-.char-ability-mod.has-disadv::after,
-.char-skill-mod.has-disadv::after,
-.char-save-mod.has-disadv::after {
-  content: ' ⚠';
-  font-size: 0.72rem;
 }
 .char-skill-list {
   display: flex;
