@@ -2179,3 +2179,123 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
 }
 .chase-result-caught { background: rgba(255, 92, 108, 0.15); color: var(--error); }
 .chase-result-escaped { background: rgba(74, 222, 128, 0.15); color: var(--success); }
+
+.chase-dash-block {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chase-con-label {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+.chase-con-input {
+  width: 78px;
+  padding: 5px 8px;
+  text-align: center;
+}
+.chase-dash-head {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.chase-dash-head b { color: var(--text); }
+.chase-dash-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+  align-items: center;
+}
+.chase-dash-cell {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 6px;
+}
+.chase-dash-cell:hover { border-color: var(--accent); }
+.chase-dash-cell.filled { background: var(--accent); border-color: var(--accent); }
+.chase-dash-cell.risky { border-color: var(--warning); }
+.chase-dash-cell.risky.filled { background: var(--error); border-color: var(--error); }
+.chase-dash-add { align-self: flex-start; }
+.chase-no-dash {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+.chase-extra-warning {
+  font-size: 0.78rem;
+  color: var(--warning);
+  line-height: 1.4;
+}
+
+/* ---------- Оформление состояний как в Word-документе ---------- */
+
+.ref-effect-list {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+.ref-effect-list li {
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+.ref-note {
+  color: var(--text-dim);
+  font-style: italic;
+  font-size: 0.85rem;
+  margin-top: 8px;
+}
+
+/* ---------- Ползунки музыки ---------- */
+
+.music-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -4px 0 16px;
+}
+.music-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.music-time {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  min-width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.music-slider {
+  flex: 1;
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.music-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.music-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.music-volume-icon {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+.music-volume-slider {
+  flex: 0 1 220px;
+  max-width: 220px;
+}

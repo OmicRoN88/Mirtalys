@@ -11,16 +11,39 @@ let playbackState = 'stopped'; // 'stopped' | 'playing' | 'paused'
 let currentView = 'categories'; // 'categories' | 'tracks'
 let openedCategory = null;
 let handlersInitialized = false;
+const MUSIC_VOLUME_KEY = 'mirtalis_music_volume_v1';
+
+function loadStoredVolume() {
+  try {
+    const value = parseFloat(localStorage.getItem(MUSIC_VOLUME_KEY));
+    if (Number.isFinite(value)) return Math.max(0, Math.min(1, value));
+  } catch (e) { /* localStorage недоступен */ }
+  return 1;
+}
+
+let volumeLevel = loadStoredVolume();
 
 /* ============================================================
    AUDIO
    ============================================================ */
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const minutes = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${minutes}:${String(secs).padStart(2, '0')}`;
+}
 
 function getAudio() {
   if (!audio) {
     audio = new Audio();
     audio.loop = true;
     audio.preload = 'none';
+    audio.volume = volumeLevel;
+    audio.addEventListener('timeupdate', updateMusicSliders);
+    audio.addEventListener('loadedmetadata', updateMusicSliders);
+    audio.addEventListener('durationchange', updateMusicSliders);
   }
   return audio;
 }
@@ -115,6 +138,32 @@ function renderControls() {
   }
 }
 
+function updateMusicSliders() {
+  const progress = document.getElementById('music-progress');
+  const currentEl = document.getElementById('music-current-time');
+  const durationEl = document.getElementById('music-duration');
+  const volumeSlider = document.getElementById('music-volume');
+
+  const hasTrack = !!currentTrack;
+  const duration = (hasTrack && audio && Number.isFinite(audio.duration)) ? audio.duration : 0;
+  const current = (hasTrack && audio && Number.isFinite(audio.currentTime)) ? audio.currentTime : 0;
+
+  if (currentEl) currentEl.textContent = formatTime(hasTrack ? current : 0);
+  if (durationEl) durationEl.textContent = formatTime(duration);
+  if (progress) {
+    const canSeek = hasTrack && duration > 0;
+    progress.disabled = !canSeek;
+    if (canSeek) {
+      progress.value = String(Math.min(100, Math.max(0, (current / duration) * 100)));
+    } else {
+      progress.value = '0';
+    }
+  }
+  if (volumeSlider) {
+    volumeSlider.value = String(audio ? audio.volume : volumeLevel);
+  }
+}
+
 function renderCategories() {
   const list = document.getElementById('music-categories-list');
   if (!list) return;
@@ -163,6 +212,7 @@ function renderView() {
 export function renderMusicModal() {
   renderNowPlaying();
   renderControls();
+  updateMusicSliders();
   renderCategories();
   renderTracks();
   renderView();
@@ -197,6 +247,32 @@ export function initMusicHandlers() {
 
   const backBtn = document.getElementById('btn-music-back');
   if (backBtn) backBtn.addEventListener('click', backToCategories);
+
+  const progressSlider = document.getElementById('music-progress');
+  if (progressSlider) {
+    progressSlider.addEventListener('input', () => {
+      if (!currentTrack) return;
+      const a = getAudio();
+      if (!Number.isFinite(a.duration) || a.duration <= 0) return;
+      const percent = Math.min(100, Math.max(0, parseFloat(progressSlider.value) || 0));
+      try {
+        a.currentTime = (percent / 100) * a.duration;
+        const currentEl = document.getElementById('music-current-time');
+        if (currentEl) currentEl.textContent = formatTime(a.currentTime);
+      } catch (e) { /* метаданные ещё не готовы */ }
+    });
+  }
+
+  const volumeSlider = document.getElementById('music-volume');
+  if (volumeSlider) {
+    volumeSlider.addEventListener('input', () => {
+      const value = Math.min(1, Math.max(0, parseFloat(volumeSlider.value) || 0));
+      volumeLevel = value;
+      const a = getAudio();
+      a.volume = value;
+      try { localStorage.setItem(MUSIC_VOLUME_KEY, String(value)); } catch (e) { /* localStorage недоступен */ }
+    });
+  }
 
   const menuBtn = document.querySelector('.main-menu button[data-modal="music"]');
   if (menuBtn) {

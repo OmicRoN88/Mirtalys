@@ -28,16 +28,37 @@ let refContent = null;
 let currentTab = 'diseases';
 let subView = null; // { type: 'crit'|'wild', key }
 
-function createEmptyChaseSide() {
-  return [false, false, false];
+function createEmptyChaseSide(conMod = 0) {
+  return { successes: [false, false, false], conMod, dashes: 0 };
+}
+
+function normalizeChaseSide(side) {
+  if (Array.isArray(side)) {
+    // Старый формат: просто массив из трёх успехов
+    return {
+      successes: [0, 1, 2].map(i => !!side[i]),
+      conMod: 0,
+      dashes: 0
+    };
+  }
+  if (side && typeof side === 'object') {
+    const successes = Array.isArray(side.successes)
+      ? [0, 1, 2].map(i => !!side.successes[i])
+      : [false, false, false];
+    const rawMod = Number(side.conMod);
+    const conMod = Number.isFinite(rawMod) ? Math.max(-10, Math.min(20, Math.round(rawMod))) : 0;
+    const rawDashes = Number(side.dashes);
+    const dashes = Number.isFinite(rawDashes) ? Math.max(0, Math.round(rawDashes)) : 0;
+    return { successes, conMod, dashes };
+  }
+  return createEmptyChaseSide();
 }
 
 function loadChaseProgress() {
   try {
     const raw = JSON.parse(localStorage.getItem(CHASE_STORAGE_KEY));
-    const validSide = side => Array.isArray(side) && side.length === 3 && side.every(v => typeof v === 'boolean');
-    if (raw && validSide(raw.chaser) && validSide(raw.evader)) {
-      return { chaser: raw.chaser.slice(), evader: raw.evader.slice() };
+    if (raw && raw.chaser && raw.evader) {
+      return { chaser: normalizeChaseSide(raw.chaser), evader: normalizeChaseSide(raw.evader) };
     }
   } catch (e) { /* игнорируем повреждённое сохранение */ }
   return { chaser: createEmptyChaseSide(), evader: createEmptyChaseSide() };
@@ -124,7 +145,31 @@ function ensureWindow() {
       const side = chaseCell.dataset.chaseSide;
       const index = parseInt(chaseCell.dataset.chaseIndex, 10);
       if ((side === 'chaser' || side === 'evader') && index >= 0 && index < 3) {
-        chaseProgress[side][index] = !chaseProgress[side][index];
+        chaseProgress[side].successes[index] = !chaseProgress[side].successes[index];
+        saveChaseProgress();
+        renderTab('chase');
+      }
+      return;
+    }
+
+    const dashCell = e.target.closest('[data-chase-dash-side]');
+    if (dashCell) {
+      const side = dashCell.dataset.chaseDashSide;
+      const index = parseInt(dashCell.dataset.chaseDashIndex, 10);
+      if ((side === 'chaser' || side === 'evader') && index >= 0) {
+        const data = chaseProgress[side];
+        data.dashes = index < data.dashes ? index : index + 1;
+        saveChaseProgress();
+        renderTab('chase');
+      }
+      return;
+    }
+
+    const extraDash = e.target.closest('[data-chase-extra-dash]');
+    if (extraDash) {
+      const side = extraDash.dataset.chaseExtraDash;
+      if (side === 'chaser' || side === 'evader') {
+        chaseProgress[side].dashes += 1;
         saveChaseProgress();
         renderTab('chase');
       }
@@ -133,10 +178,26 @@ function ensureWindow() {
 
     const chaseReset = e.target.closest('[data-chase-reset]');
     if (chaseReset) {
-      chaseProgress = { chaser: createEmptyChaseSide(), evader: createEmptyChaseSide() };
+      chaseProgress = {
+        chaser: createEmptyChaseSide(chaseProgress.chaser.conMod),
+        evader: createEmptyChaseSide(chaseProgress.evader.conMod)
+      };
       saveChaseProgress();
       renderTab('chase');
     }
+  });
+
+  refContent.addEventListener('change', e => {
+    const conInput = e.target.closest('[data-chase-con]');
+    if (!conInput) return;
+    const side = conInput.dataset.chaseCon;
+    if (side !== 'chaser' && side !== 'evader') return;
+    let value = parseInt(conInput.value, 10);
+    if (!Number.isFinite(value)) value = 0;
+    value = Math.max(-10, Math.min(20, value));
+    chaseProgress[side].conMod = value;
+    saveChaseProgress();
+    renderTab('chase');
   });
 
   // Клик по затемнению закрывает окно
@@ -254,7 +315,8 @@ function renderWild() {
 }
 
 function renderChaseSide(side, title) {
-  const values = chaseProgress[side];
+  const data = chaseProgress[side];
+  const values = data.successes;
   const count = values.filter(Boolean).length;
   const cells = [0, 1, 2].map(i =>
     `<button type="button" class="chase-cell${values[i] ? ' filled' : ''}" data-chase-side="${side}" data-chase-index="${i}" title="Успех ${i + 1}" aria-label="${title}: успех ${i + 1}" aria-pressed="${values[i] ? 'true' : 'false'}"></button>`
@@ -265,11 +327,33 @@ function renderChaseSide(side, title) {
       ? '<div class="chase-result chase-result-caught">Цель не смогла убежать — её догоняют!</div>'
       : '<div class="chase-result chase-result-escaped">Существо благополучно избавилось от погони!</div>';
   }
+
+  const safeCount = Math.max(0, 3 + data.conMod);
+  const totalDashCells = Math.max(safeCount, data.dashes);
+  let dashCells = '';
+  for (let i = 0; i < totalDashCells; i++) {
+    const filled = i < data.dashes;
+    const risky = i >= safeCount;
+    dashCells += `<button type="button" class="chase-dash-cell${filled ? ' filled' : ''}${risky ? ' risky' : ''}" data-chase-dash-side="${side}" data-chase-dash-index="${i}" title="${risky ? 'Рывок сверх нормы' : 'Рывок без риска'}" aria-label="${title}: рывок ${i + 1}" aria-pressed="${filled ? 'true' : 'false'}"></button>`;
+  }
+  const extraCount = Math.max(0, data.dashes - safeCount);
+  const extraHtml = extraCount > 0
+    ? `<div class="chase-extra-warning">Рывков сверх нормы: ${extraCount}. За каждый такой рывок в конце хода нужна проверка Телосложения Сл 10, иначе 1 степень истощения.</div>`
+    : '';
+
   return `
     <div class="chase-side">
       <div class="chase-side-title">${title} <span>${count} / 3</span></div>
       <div class="chase-cells">${cells}</div>
       ${resultHtml}
+      <div class="chase-dash-block">
+        <label class="chase-con-label" for="chase-con-${side}">Модификатор Телосложения</label>
+        <input type="number" id="chase-con-${side}" class="chase-con-input" data-chase-con="${side}" value="${data.conMod}" min="-10" max="20" step="1">
+        <div class="chase-dash-head">Рывки без риска: <b>${safeCount}</b> <span>(3 ${data.conMod >= 0 ? '+' : '−'} ${Math.abs(data.conMod)})</span></div>
+        <div class="chase-dash-cells">${dashCells || '<span class="chase-no-dash">Нет рывков без риска</span>'}</div>
+        <button type="button" class="small secondary chase-dash-add" data-chase-extra-dash="${side}">+ Рывок</button>
+        ${extraHtml}
+      </div>
     </div>`;
 }
 
@@ -281,7 +365,7 @@ function renderChase() {
       ${renderChaseSide('evader', 'Убегающий')}
     </div>
     <div class="actions" style="margin-top: 12px;">
-      <button type="button" class="secondary small" data-chase-reset>Сбросить успехи</button>
+      <button type="button" class="secondary small" data-chase-reset>Сбросить погоню</button>
     </div>`;
 }
 

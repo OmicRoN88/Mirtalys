@@ -695,6 +695,18 @@
       </div>
     </div>
 
+    <div class="music-sliders">
+      <div class="music-progress-row">
+        <span class="music-time" id="music-current-time">0:00</span>
+        <input type="range" id="music-progress" class="music-slider" min="0" max="100" step="0.1" value="0" aria-label="Позиция трека" disabled>
+        <span class="music-time" id="music-duration">0:00</span>
+      </div>
+      <div class="music-volume-row">
+        <span class="music-volume-icon" title="Громкость">🔊</span>
+        <input type="range" id="music-volume" class="music-slider music-volume-slider" min="0" max="1" step="0.01" value="1" aria-label="Громкость">
+      </div>
+    </div>
+
     <div id="music-categories-screen" class="music-screen">
       <div class="section-title">Категории</div>
       <div id="music-categories-list" class="row music-categories"></div>
