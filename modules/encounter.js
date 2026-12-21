@@ -679,7 +679,7 @@ export function renderEncounter() {
     const concentrationBadge = c.concentration ? `<span class="enc-concentration-badge" title="Концентрация">Концентрация</span>` : '';
     const reactionBadge = c.reaction ? `<span class="enc-reaction-badge" title="Реакция потрачена">реакция</span>` : '';
     const passiveHtml = c.passivePerception
-      ? `<span class="enc-passive" title="Пассивное восприятие">👁 ${c.passivePerception}</span>`
+      ? `<span class="enc-passive" title="Пассивная мудрость (10 + Восприятие)">👁 ${c.passivePerception}</span>`
       : '';
 
     const row = document.createElement('div');

@@ -34,6 +34,75 @@ export function cssEscape(s) {
   return String(s).replace(/["\\]/g, '\\$&');
 }
 
+/* ============================================================
+   ХАРАКТЕРИСТИКИ И НАВЫКИ ПЕРСОНАЖА
+   ============================================================ */
+
+export const ABILITIES = [
+  { key: 'str', label: 'Сила' },
+  { key: 'dex', label: 'Ловкость' },
+  { key: 'con', label: 'Телосложение' },
+  { key: 'int', label: 'Интеллект' },
+  { key: 'wis', label: 'Мудрость' },
+  { key: 'cha', label: 'Харизма' }
+];
+
+export const SKILLS = [
+  { key: 'athletics', label: 'Атлетика', ability: 'str' },
+  { key: 'acrobatics', label: 'Акробатика', ability: 'dex' },
+  { key: 'sleightOfHand', label: 'Ловкость рук', ability: 'dex' },
+  { key: 'stealth', label: 'Скрытность', ability: 'dex' },
+  { key: 'arcana', label: 'Магия', ability: 'int' },
+  { key: 'history', label: 'История', ability: 'int' },
+  { key: 'investigation', label: 'Анализ', ability: 'int' },
+  { key: 'nature', label: 'Природа', ability: 'int' },
+  { key: 'religion', label: 'Религия', ability: 'int' },
+  { key: 'animalHandling', label: 'Уход за животными', ability: 'wis' },
+  { key: 'insight', label: 'Проницательность', ability: 'wis' },
+  { key: 'medicine', label: 'Медицина', ability: 'wis' },
+  { key: 'perception', label: 'Восприятие', ability: 'wis' },
+  { key: 'survival', label: 'Выживание', ability: 'wis' },
+  { key: 'deception', label: 'Обман', ability: 'cha' },
+  { key: 'intimidation', label: 'Запугивание', ability: 'cha' },
+  { key: 'performance', label: 'Выступление', ability: 'cha' },
+  { key: 'persuasion', label: 'Убеждение', ability: 'cha' }
+];
+
+export function createDefaultAbilities() {
+  const abilities = {};
+  ABILITIES.forEach(ab => { abilities[ab.key] = 10; });
+  return abilities;
+}
+
+export function createDefaultSkills() {
+  const skills = {};
+  SKILLS.forEach(skill => { skills[skill.key] = 0; });
+  return skills;
+}
+
+export function getProficiencyBonus(level) {
+  const lvl = Math.max(1, Math.min(20, parseInt(level, 10) || 1));
+  return 2 + Math.floor((lvl - 1) / 4);
+}
+
+export function getAbilityModifier(score) {
+  const value = Number(score);
+  if (!Number.isFinite(value)) return 0;
+  return Math.floor((value - 10) / 2);
+}
+
+export function getSkillModifier(abilities, skills, skillKey, level) {
+  const skill = SKILLS.find(s => s.key === skillKey);
+  if (!skill) return 0;
+  const score = abilities && abilities[skill.ability] !== undefined ? abilities[skill.ability] : 10;
+  const state = skills && (skills[skillKey] === 1 || skills[skillKey] === 2) ? skills[skillKey] : 0;
+  return getAbilityModifier(score) + state * getProficiencyBonus(level);
+}
+
+export function getPassivePerception(abilities, skills, level) {
+  return 10 + getSkillModifier(abilities, skills, 'perception', level);
+}
+
 function defaultState() {
   return {
     date: { year: 2926, month: 2, day: 19, hours: 12, minutes: 0 },
@@ -109,7 +178,16 @@ export function loadState() {
       if (typeof m.hp !== 'number') m.hp = 10;
       if (typeof m.maxHp !== 'number') m.maxHp = 10;
       if (typeof m.ac !== 'number') m.ac = 10;
-      if (typeof m.passivePerception !== 'number') m.passivePerception = 10;
+      if (!m.abilities || typeof m.abilities !== 'object' || Array.isArray(m.abilities)) m.abilities = createDefaultAbilities();
+      ABILITIES.forEach(ab => {
+        if (typeof m.abilities[ab.key] !== 'number' || !Number.isFinite(m.abilities[ab.key])) m.abilities[ab.key] = 10;
+      });
+      if (!m.skills || typeof m.skills !== 'object' || Array.isArray(m.skills)) m.skills = createDefaultSkills();
+      SKILLS.forEach(skill => {
+        const value = m.skills[skill.key];
+        if (value !== 0 && value !== 1 && value !== 2) m.skills[skill.key] = 0;
+      });
+      m.passivePerception = getPassivePerception(m.abilities, m.skills, m.level);
       if (typeof m.weight !== 'number') m.weight = 0;
       delete m.status;
       delete m.statusDate;

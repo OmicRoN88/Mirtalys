@@ -1469,3 +1469,121 @@ button.warn:hover { background: #d08030; }
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
+
+/* ============================================================
+   КАРТОЧКА ПЕРСОНАЖА: ХАРАКТЕРИСТИКИ И НАВЫКИ
+   ============================================================ */
+
+.char-sheet-pb {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  text-align: right;
+  margin-bottom: 8px;
+}
+.char-ability-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.char-ability-block {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.char-ability-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.char-ability-name {
+  font-weight: 600;
+  font-size: 0.92rem;
+  flex: 1;
+  color: var(--text);
+}
+.char-ability-input {
+  width: 64px !important;
+  text-align: center;
+  padding: 5px 6px;
+  font-weight: 700;
+}
+.char-ability-mod {
+  min-width: 32px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--gold);
+  font-size: 0.95rem;
+}
+.char-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.char-skill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+.char-skill-toggle {
+  width: 30px;
+  min-width: 30px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  line-height: 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+.char-skill-toggle:hover {
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+.char-skill-toggle.state-1 {
+  color: var(--success);
+  border-color: var(--success);
+}
+.char-skill-toggle.state-2 {
+  color: var(--gold);
+  border-color: var(--gold);
+  font-weight: 700;
+}
+.char-skill-box { pointer-events: none; }
+.char-skill-name { flex: 1; color: var(--text); }
+.char-skill-mod {
+  min-width: 30px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--text);
+}
+.char-no-skills {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+.progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.progress-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.progress-option b { color: var(--text); font-size: 0.95rem; }
+.progress-option span { color: var(--text-dim); font-size: 0.8rem; }

@@ -7,10 +7,15 @@ import {
   escapeHtml, escapeAttr, cssEscape,
   ensureAccount, formatMoney,
   DND_CLASSES, DND_LEVELS,
-  getMaxPlayerLevel
+  getMaxPlayerLevel,
+  createDefaultAbilities, createDefaultSkills, getPassivePerception
 } from './core.js';
 
 import { showConfirm } from './dialogi.js';
+
+import {
+  renderCharacterSheetEditor, readCharacterSheet
+} from './character-sheet.js';
 
 /* ============================================================
    ВСПОМОГАТЕЛЬНЫЕ
@@ -176,9 +181,9 @@ function openCharacterCard(id) {
   }
   $('cc-maxhp').value = m.maxHp || 10;
   $('cc-ac').value = m.ac || 10;
-  $('cc-passive').value = m.passivePerception || 10;
   $('cc-weight').value = m.weight || 0;
   $('cc-info').value = m.info || '';
+  renderCharacterSheetEditor('cc', m);
   const errEl = $('cc-error');
   if (errEl) errEl.textContent = '';
 
@@ -222,7 +227,10 @@ function saveCharacterCard() {
   m.maxHp = parseInt($('cc-maxhp').value, 10) || 10;
   m.hp = m.maxHp;
   m.ac = parseInt($('cc-ac').value, 10) || 10;
-  m.passivePerception = parseInt($('cc-passive').value, 10) || 10;
+  const sheet = readCharacterSheet('cc');
+  m.abilities = sheet.abilities;
+  m.skills = sheet.skills;
+  m.passivePerception = sheet.passivePerception;
   m.weight = parseInt($('cc-weight').value, 10) || 0;
   m.info = $('cc-info').value;
 
@@ -251,13 +259,19 @@ function saveCharacterCard() {
 
 export function addNPC() {
   const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  const level = getMaxPlayerLevel();
+  const abilities = createDefaultAbilities();
+  const skills = createDefaultSkills();
   state.members.push({
     id, name: 'Новый НИП',
     type: 'НИП', fired: false,
     rank: '', position: '', info: '', expanded: false,
     species: '', classes: [],
-    level: getMaxPlayerLevel(),
-    hp: 10, maxHp: 10, ac: 10, passivePerception: 10, weight: 0
+    level,
+    hp: 10, maxHp: 10, ac: 10,
+    abilities, skills,
+    passivePerception: getPassivePerception(abilities, skills, level),
+    weight: 0
   });
   persist();
   renderMembers();
@@ -303,6 +317,11 @@ export function initSostavHandlers() {
 
   const btnSave = $('btn-save-character-card');
   if (btnSave) btnSave.addEventListener('click', saveCharacterCard);
+  const btnProgress = $('btn-character-progress');
+  if (btnProgress) btnProgress.addEventListener('click', () => {
+    const modal = $('modal-character-progress');
+    if (modal) modal.style.display = 'flex';
+  });
   const btnCancel = $('btn-cancel-character-card');
   if (btnCancel) btnCancel.addEventListener('click', () => {
     $('modal-character-card').style.display = 'none';

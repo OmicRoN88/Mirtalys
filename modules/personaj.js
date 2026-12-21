@@ -10,6 +10,10 @@ import {
 
 import { renderMembers } from './sostav.js';
 
+import {
+  renderCharacterSheetEditor, readCharacterSheet
+} from './character-sheet.js';
+
 export function initPersonajHandlers() {
   // Открытие формы создания персонажа из раздела «Состав»
   const openBtn = $('btn-add-player');
@@ -56,6 +60,8 @@ export function initPersonajHandlers() {
     levelSel.value = '1';
   }
 
+  renderCharacterSheetEditor('personaj', null);
+
   // Мультикласс
   const addBtn = $('personaj-add-class');
   if (addBtn) addBtn.addEventListener('click', () => {
@@ -86,9 +92,9 @@ function createPersonaj() {
   const level = parseInt($('personaj-level').value, 10) || 1;
   const maxHp = parseInt($('personaj-maxhp').value, 10) || 10;
   const ac = parseInt($('personaj-ac').value, 10) || 10;
-  const passive = parseInt($('personaj-passive').value, 10) || 10;
   const weight = parseInt($('personaj-weight').value, 10) || 0;
   const info = $('personaj-info').value;
+  const sheet = readCharacterSheet('personaj');
 
   if (!name) { if (errEl) errEl.textContent = 'Введите имя'; return; }
 
@@ -109,7 +115,9 @@ function createPersonaj() {
     hp: maxHp,
     maxHp,
     ac,
-    passivePerception: passive,
+    abilities: sheet.abilities,
+    skills: sheet.skills,
+    passivePerception: sheet.passivePerception,
     weight
   });
   ensureAccount(name);
@@ -126,8 +134,8 @@ function createPersonaj() {
   if ($('personaj-add-class')) $('personaj-add-class').style.display = 'inline-flex';
   if ($('personaj-maxhp')) $('personaj-maxhp').value = '10';
   if ($('personaj-ac')) $('personaj-ac').value = '10';
-  if ($('personaj-passive')) $('personaj-passive').value = '10';
   if ($('personaj-weight')) $('personaj-weight').value = '0';
+  renderCharacterSheetEditor('personaj', null);
 
   renderMembers();
   if (typeof window.__renderBank === 'function') window.__renderBank();
