@@ -316,6 +316,33 @@ button.warn:hover { background: #d08030; }
   flex-shrink: 0;
 }
 
+.member-lang-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.member-lang-check label {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.member-lang-check select {
+  width: auto;
+  min-width: 190px;
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+.member-lang-result {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+.member-lang-result.success { color: var(--success); }
+.member-lang-result.empty-result { color: var(--warning); }
+
 /* ============================================================
    БАНК
    ============================================================ */
@@ -2024,3 +2051,23 @@ button.warn:hover { background: #d08030; }
 .char-tag-add input,
 .char-tag-add select { flex: 1; min-width: 0; padding: 6px 8px; font-size: 0.85rem; }
 .char-tag-add button { flex-shrink: 0; }
+
+.char-tag-tool-craft {
+  background: rgba(255, 184, 107, 0.18);
+  border-color: rgba(255, 184, 107, 0.5);
+  color: #ffcf9a;
+}
+.char-tag-tool-tools {
+  background: rgba(124, 92, 255, 0.2);
+  border-color: rgba(124, 92, 255, 0.55);
+  color: #c0b2ff;
+}
+.char-tag-tool-music {
+  background: rgba(74, 222, 128, 0.16);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: var(--success);
+}
+.char-tag-tool-craft .char-tag-remove,
+.char-tag-tool-tools .char-tag-remove,
+.char-tag-tool-music .char-tag-remove { color: inherit; opacity: 0.75; }
+select option:disabled { color: var(--text-dim); font-weight: 600; }

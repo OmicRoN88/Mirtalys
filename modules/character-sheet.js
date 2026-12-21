@@ -10,7 +10,7 @@ import {
   getSavingThrowModifier, getEffectiveSpeed, getExhaustionPenalty, getExhaustionLevel
 } from './core.js';
 
-import { LANGUAGES, TOOL_OPTIONS } from './character-options.js';
+import { LANGUAGES, TOOL_GROUPS, getToolCategory } from './character-options.js';
 
 function formatSigned(n) {
   return (n >= 0 ? '+' : '') + n;
@@ -252,7 +252,7 @@ export function renderCharacterSheetEditor(prefix, member = null) {
     if (toolEl) toolEl.textContent = toolCount;
   };
 
-  const setupTagList = (kind, initialValues, options, listSelector, selectSelector, addSelector) => {
+  const setupTagList = (kind, initialValues, optionGroups, listSelector, selectSelector, addSelector) => {
     const list = container.querySelector(listSelector);
     const select = container.querySelector(selectSelector);
     const addBtn = container.querySelector(addSelector);
@@ -260,20 +260,32 @@ export function renderCharacterSheetEditor(prefix, member = null) {
 
     const refreshSelect = () => {
       const known = new Set(Array.from(list.querySelectorAll('[data-tag-item]')).map(el => el.dataset.value.toLowerCase()));
-      const available = options.filter(opt => !known.has(String(opt).toLowerCase()));
       select.innerHTML = '';
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = available.length ? 'Выберите из списка...' : 'Все уже добавлены';
       select.appendChild(placeholder);
-      available.forEach(opt => {
-        const option = document.createElement('option');
-        option.value = opt;
-        option.textContent = opt;
-        select.appendChild(option);
+      let totalAvailable = 0;
+      optionGroups.forEach(group => {
+        const available = group.items.filter(opt => !known.has(String(opt).toLowerCase()));
+        if (!available.length) return;
+        totalAvailable += available.length;
+        if (group.label) {
+          const separator = document.createElement('option');
+          separator.disabled = true;
+          separator.value = '';
+          separator.textContent = `──── ${group.label} ────`;
+          select.appendChild(separator);
+        }
+        available.forEach(opt => {
+          const option = document.createElement('option');
+          option.value = opt;
+          option.textContent = opt;
+          select.appendChild(option);
+        });
       });
-      select.disabled = !available.length;
-      addBtn.disabled = !available.length;
+      placeholder.textContent = totalAvailable ? 'Выберите из списка...' : 'Все уже добавлены';
+      select.disabled = !totalAvailable;
+      addBtn.disabled = !totalAvailable;
     };
 
     const appendTag = name => {
@@ -281,6 +293,10 @@ export function renderCharacterSheetEditor(prefix, member = null) {
       tag.className = 'char-tag';
       tag.dataset.tagItem = kind;
       tag.dataset.value = name;
+      if (kind === 'tool') {
+        const category = getToolCategory(name);
+        if (category) tag.classList.add('char-tag-tool-' + category);
+      }
       const text = document.createElement('span');
       text.textContent = name;
       tag.appendChild(text);
@@ -310,8 +326,8 @@ export function renderCharacterSheetEditor(prefix, member = null) {
     addBtn.addEventListener('click', addCurrent);
   };
 
-  setupTagList('language', languages, LANGUAGES, '[data-language-list]', '[data-language-select]', '[data-add-language]');
-  setupTagList('tool', tools, TOOL_OPTIONS, '[data-tool-list]', '[data-tool-select]', '[data-add-tool]');
+  setupTagList('language', languages, [{ label: null, items: LANGUAGES }], '[data-language-list]', '[data-language-select]', '[data-add-language]');
+  setupTagList('tool', tools, TOOL_GROUPS.map(group => ({ label: group.label, items: group.tools })), '[data-tool-list]', '[data-tool-select]', '[data-add-tool]');
 
   container.querySelectorAll('[data-ability]').forEach(input => {
     input.addEventListener('input', () => updateCharacterSheet(prefix));

@@ -20,6 +20,8 @@ import {
 
 import { openProgressionForMember } from './progression.js';
 
+import { LANGUAGES } from './character-options.js';
+
 /* ============================================================
    ВСПОМОГАТЕЛЬНЫЕ
    ============================================================ */
@@ -339,7 +341,38 @@ async function fireMember(id) {
    ИНИЦИАЛИЗАЦИЯ
    ============================================================ */
 
+function initMembersLanguageCheck() {
+  const sel = $('members-language');
+  const resultEl = $('members-language-result');
+  const checkBtn = $('btn-check-members-language');
+  if (!sel || !checkBtn || !resultEl) return;
+  if (sel.options.length === 0) {
+    LANGUAGES.forEach(lang => {
+      const opt = document.createElement('option');
+      opt.value = lang;
+      opt.textContent = lang;
+      sel.appendChild(opt);
+    });
+  }
+  checkBtn.addEventListener('click', () => {
+    const language = sel.value;
+    const knowers = state.members.filter(m =>
+      m && !m.fired &&
+      Array.isArray(m.languages) &&
+      m.languages.some(lang => String(lang).toLowerCase() === language.toLowerCase())
+    );
+    if (knowers.length) {
+      resultEl.className = 'member-lang-result success';
+      resultEl.textContent = `Язык «${language}» знают: ${knowers.map(m => m.name).join(', ')}`;
+    } else {
+      resultEl.className = 'member-lang-result empty-result';
+      resultEl.textContent = `Никто из персонажей не обучен языку «${language}»`;
+    }
+  });
+}
+
 export function initSostavHandlers() {
+  initMembersLanguageCheck();
   const btn = $('btn-add-npc');
   if (btn) btn.addEventListener('click', addNPC);
 

@@ -28,7 +28,6 @@
 import { $, state } from './core.js';
 import { getSeason } from './date.js';
 import * as DATA from './travel-data.js';
-import { LANGUAGES } from './character-options.js';
 
 /* ============================================================
    БРОСКИ КУБИКОВ
@@ -364,36 +363,6 @@ export function renderTravel() {
       tierSel.appendChild(opt);
     });
   }
-
-  const languageSel = $('travel-language');
-  if (languageSel && languageSel.options.length === 0) {
-    LANGUAGES.forEach(lang => {
-      const opt = document.createElement('option');
-      opt.value = lang;
-      opt.textContent = lang;
-      languageSel.appendChild(opt);
-    });
-  }
-}
-
-function checkLanguage() {
-  const select = $('travel-language');
-  const resultEl = $('travel-language-result');
-  if (!select || !resultEl) return;
-  const language = select.value;
-  const knowers = state.members.filter(m =>
-    m && !m.fired &&
-    Array.isArray(m.languages) &&
-    m.languages.some(lang => String(lang).toLowerCase() === language.toLowerCase())
-  );
-  resultEl.style.display = 'block';
-  if (knowers.length) {
-    resultEl.className = 'bank-expense-info paid';
-    resultEl.textContent = `Язык «${language}» знают: ${knowers.map(m => m.name).join(', ')}`;
-  } else {
-    resultEl.className = 'bank-expense-info';
-    resultEl.textContent = `Никто из персонажей не обучен языку «${language}»`;
-  }
 }
 
 function formatEventHTML(event) {
@@ -481,6 +450,4 @@ export function triggerTravelEvent() {
 export function initTravelHandlers() {
   const btn = $('btn-trigger-travel');
   if (btn) btn.addEventListener('click', triggerTravelEvent);
-  const checkLangBtn = $('btn-check-language');
-  if (checkLangBtn) checkLangBtn.addEventListener('click', checkLanguage);
 }

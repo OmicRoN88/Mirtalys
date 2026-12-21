@@ -10,7 +10,7 @@ import {
 
 import { showConfirm } from './dialogi.js';
 
-import { LANGUAGES, TOOL_OPTIONS, WEAPON_OPTIONS } from './character-options.js';
+import { LANGUAGES, TOOL_GROUPS, WEAPON_OPTIONS } from './character-options.js';
 
 import { renderCharacterSheetEditor } from './character-sheet.js';
 
@@ -368,17 +368,22 @@ function renderCreateForm(type, member) {
     const count = member.tools.length;
     const dc = 8 + count;
     const activeNames = new Set((member.progress || []).filter(card => card.type === 'tool').map(card => String(card.targetKey).toLowerCase()));
-    const available = TOOL_OPTIONS.filter(tool =>
-      !member.tools.some(known => sameKey(known, tool)) && !activeNames.has(tool.toLowerCase()));
-    if (!available.length) return '<div class="progress-create"><div class="empty">Все инструменты из списка уже изучены или в обучении</div></div>';
+    const groups = TOOL_GROUPS.map(group => ({
+      label: group.label,
+      tools: group.tools.filter(tool =>
+        !member.tools.some(known => sameKey(known, tool)) && !activeNames.has(tool.toLowerCase()))
+    })).filter(group => group.tools.length);
+    if (!groups.length) return '<div class="progress-create"><div class="empty">Все инструменты из списка уже изучены или в обучении</div></div>';
+    const optionsHtml = groups.map(group =>
+      `<option disabled value="">──── ${escapeHtml(group.label)} ────</option>` +
+      group.tools.map(tool => `<option value="${escapeAttr(tool)}">${escapeHtml(tool)}</option>`).join('')
+    ).join('');
     return `
       <div class="progress-create">
         <div class="progress-formula">Изучено инструментов: <b>${count}</b>. Сл = 8 + ${count} = <b>${dc}</b>, нужно успехов: <b>${dc}</b>.</div>
         <div class="field">
           <label>Инструмент</label>
-          <select data-progress-new="toolName">
-            ${available.map(tool => `<option value="${escapeAttr(tool)}">${escapeHtml(tool)}</option>`).join('')}
-          </select>
+          <select data-progress-new="toolName">${optionsHtml}</select>
         </div>
         <button type="button" class="small" data-progress-create="tool">Начать обучение</button>
         <div class="error" data-progress-create-error></div>
@@ -470,10 +475,6 @@ function renderCardRow(card, member) {
   const percent = card.required > 0 ? Math.min(100, Math.round(card.successes / card.required * 100)) : 0;
   const complete = card.successes >= card.required;
   const cat = CATEGORIES.find(item => item.id === card.type);
-  const pb = getProficiencyBonus(member.level || 1);
-  const used = Number(member.restActivityCount) || 0;
-  const restFull = used >= pb;
-  const finishDisabled = card.restDone || restFull;
   return `
     <div class="progress-card${complete ? ' complete' : ''}${card.restDone ? ' rest-done' : ''}">
       <button type="button" class="progress-card-main" data-progress-open="${card.id}">
@@ -481,7 +482,6 @@ function renderCardRow(card, member) {
         <div class="progress-card-meta">${cat ? cat.label : ''} · Сл ${card.dc} · Успехов: ${card.successes}/${card.required}${card.type === 'language' ? ` · ${card.timeDays} дн.` : ''}</div>
         <div class="progress-bar"><div class="progress-bar-fill" style="width:${percent}%"></div></div>
       </button>
-      <button type="button" class="small ${card.restDone ? 'secondary' : 'success-btn'} progress-finish-btn" data-progress-finish="${card.id}" ${finishDisabled ? 'disabled' : ''} title="${restFull && !card.restDone ? 'Лимит деятельности за отдых исчерпан' : 'Засчитать деятельность за отдых'}">${card.restDone ? 'Завершено' : 'Завершить'}</button>
       <button type="button" class="small secondary progress-delete-btn" data-progress-delete="${card.id}" title="Удалить обучение" aria-label="Удалить обучение">🗑</button>
     </div>`;
 }
@@ -636,6 +636,10 @@ function handleFinishCard(cardId) {
   card.restDone = true;
   member.restActivityCount = used + 1;
   persist();
+  currentCardId = null;
+  currentCategory = null;
+  view = 'categories';
+  flashMessage = `Деятельность зачтена: ${card.title}`;
   renderProgress();
 }
 
