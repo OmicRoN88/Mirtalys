@@ -1411,6 +1411,7 @@ button.warn:hover { background: #d08030; }
 }
 .ref-item-body p { margin-bottom: 10px; }
 .ref-item-body strong { color: var(--gold); }
+.ref-item-en { color: var(--text-dim); font-weight: 400; font-size: 0.85em; }
 .ref-item-body table {
   width: 100%;
   border-collapse: collapse;

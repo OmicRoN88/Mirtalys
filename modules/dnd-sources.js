@@ -9,7 +9,8 @@ export const DND_SOURCES = [
   'Ravenloft: The Horrors Within',
   'Arcana Unleashed',
   "Astarion's Book of Hungers",
-  'Lorwyn: First Light'
+  'Lorwyn: First Light',
+  'World of Warcraft'
 ];
 
 export const SRD_ATTRIBUTION =

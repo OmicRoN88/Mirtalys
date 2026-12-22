@@ -613,7 +613,8 @@ function filterSpells() {
   const query = filters.query.trim().toLowerCase();
   const level = filters.level === 'all' ? null : parseInt(filters.level, 10);
   return SPELLS.filter(spell => {
-    if (query && !String(spell.name || '').toLowerCase().includes(query)) return false;
+    const searchText = `${spell.name || ''} ${spell.nameEn || ''}`.toLowerCase();
+    if (query && !searchText.includes(query)) return false;
     if (level !== null && spell.level !== level) return false;
     if (filters.school !== 'all' && spell.school !== filters.school) return false;
     if (filters.class !== 'all' && !(Array.isArray(spell.classes) && spell.classes.includes(filters.class))) return false;
@@ -636,7 +637,7 @@ function renderSpellItem(spell) {
   return `
     <div class="ref-item">
       <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(spell.name)}</span>
+        <span class="ref-item-title">${escapeHtml(spell.name)}${spell.nameEn ? ` <span class="ref-item-en">${escapeHtml(spell.nameEn)}</span>` : ''}</span>
         <span class="ref-item-sub">${escapeHtml(levelLabel)} · ${escapeHtml(schoolLabel)}</span>
         <span class="ref-item-badge">${escapeHtml(levelLabel)}</span>
       </button>
