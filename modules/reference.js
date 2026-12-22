@@ -11,6 +11,7 @@ import {
 } from './reference-data.js';
 import { FEATS, FEAT_CATEGORIES } from './feats-data.js';
 import { BACKGROUNDS } from './backgrounds-data.js';
+import { SPELLS, SPELL_SCHOOLS, SPELL_CLASSES, SPELL_LEVEL_LABELS } from './spells-data.js';
 import { DND_SOURCES, SRD_ATTRIBUTION } from './dnd-sources.js';
 
 const TABS = [
@@ -21,7 +22,7 @@ const TABS = [
   { id: 'chase',       name: 'Погоня' },
   { id: 'feats',       name: 'Черты' },
   { id: 'backgrounds', name: 'Предыстории' },
-  { id: 'spells',      name: 'Заклинания', soon: true }
+  { id: 'spells',      name: 'Заклинания' }
 ];
 
 const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
@@ -34,7 +35,8 @@ let subView = null; // { type: 'crit'|'wild', key }
 
 const listFilters = {
   feats: { query: '', category: 'all', source: 'all' },
-  backgrounds: { query: '', source: 'all', ability: 'all' }
+  backgrounds: { query: '', source: 'all', ability: 'all' },
+  spells: { query: '', level: 'all', school: 'all', class: 'all', source: 'all', concentration: 'all' }
 };
 
 function createEmptyChaseSide(conMod = 0) {
@@ -266,6 +268,9 @@ function renderTab(id) {
     updateRefItemsList();
   } else if (id === 'backgrounds') {
     refContent.innerHTML = renderBackgroundsScreen();
+    updateRefItemsList();
+  } else if (id === 'spells') {
+    refContent.innerHTML = renderSpellsScreen();
     updateRefItemsList();
   }
 }
@@ -548,6 +553,107 @@ function renderBackgroundItem(bg) {
     </div>`;
 }
 
+const SPELL_SCHOOL_LABELS = {};
+SPELL_SCHOOLS.forEach(school => { SPELL_SCHOOL_LABELS[school.id] = school.label; });
+const SPELL_CLASS_LABELS = {};
+SPELL_CLASSES.forEach(cls => { SPELL_CLASS_LABELS[cls.id] = cls.label; });
+
+function renderSpellsScreen() {
+  const filters = listFilters.spells;
+  const levelOptions = `<option value="all">Все круги</option>` +
+    SPELL_LEVEL_LABELS.map((label, index) =>
+      `<option value="${index}" ${filters.level === String(index) ? 'selected' : ''}>${escapeHtml(label)}</option>`
+    ).join('');
+  return `
+    <div class="ref-filters ref-filters-spells">
+      <div class="field ref-search-field">
+        <label for="ref-spells-search">Поиск по названию</label>
+        <input type="text" id="ref-spells-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Fireball или Cure Wounds">
+      </div>
+      <div class="field">
+        <label for="ref-spells-level">Круг</label>
+        <select id="ref-spells-level" data-ref-filter="level">${levelOptions}</select>
+      </div>
+      <div class="field">
+        <label for="ref-spells-school">Школа</label>
+        <select id="ref-spells-school" data-ref-filter="school">
+          <option value="all">Все школы</option>
+          ${SPELL_SCHOOLS.map(school => `<option value="${school.id}" ${filters.school === school.id ? 'selected' : ''}>${escapeHtml(school.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ref-spells-class">Класс</label>
+        <select id="ref-spells-class" data-ref-filter="class">
+          <option value="all">Все классы</option>
+          ${SPELL_CLASSES.map(cls => `<option value="${cls.id}" ${filters.class === cls.id ? 'selected' : ''}>${escapeHtml(cls.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ref-spells-source">Источник</label>
+        <select id="ref-spells-source" data-ref-filter="source">
+          ${renderSourceOptions(filters.source, SPELLS)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ref-spells-concentration">Концентрация</label>
+        <select id="ref-spells-concentration" data-ref-filter="concentration">
+          <option value="all" ${filters.concentration === 'all' ? 'selected' : ''}>Любая</option>
+          <option value="yes" ${filters.concentration === 'yes' ? 'selected' : ''}>Да</option>
+          <option value="no" ${filters.concentration === 'no' ? 'selected' : ''}>Нет</option>
+        </select>
+      </div>
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterSpells() {
+  const filters = listFilters.spells;
+  const query = filters.query.trim().toLowerCase();
+  const level = filters.level === 'all' ? null : parseInt(filters.level, 10);
+  return SPELLS.filter(spell => {
+    if (query && !String(spell.name || '').toLowerCase().includes(query)) return false;
+    if (level !== null && spell.level !== level) return false;
+    if (filters.school !== 'all' && spell.school !== filters.school) return false;
+    if (filters.class !== 'all' && !(Array.isArray(spell.classes) && spell.classes.includes(filters.class))) return false;
+    if (filters.source !== 'all' && spell.source !== filters.source) return false;
+    if (filters.concentration === 'yes' && !spell.concentration) return false;
+    if (filters.concentration === 'no' && spell.concentration) return false;
+    return true;
+  });
+}
+
+function renderSpellItem(spell) {
+  const levelLabel = SPELL_LEVEL_LABELS[spell.level] || `${spell.level} круг`;
+  const schoolLabel = SPELL_SCHOOL_LABELS[spell.school] || spell.school;
+  const classLabels = (spell.classes || []).map(id => SPELL_CLASS_LABELS[id] || id).join(', ');
+  const meta = [];
+  meta.push(`<li><b>Время сотворения:</b> ${escapeHtml(spell.castingTime || '—')}</li>`);
+  meta.push(`<li><b>Дистанция:</b> ${escapeHtml(spell.range || '—')}</li>`);
+  meta.push(`<li><b>Компоненты:</b> ${escapeHtml(spell.components || '—')}</li>`);
+  meta.push(`<li><b>Длительность:</b> ${escapeHtml(spell.duration || '—')}</li>`);
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(spell.name)}</span>
+        <span class="ref-item-sub">${escapeHtml(levelLabel)} · ${escapeHtml(schoolLabel)}</span>
+        <span class="ref-item-badge">${escapeHtml(levelLabel)}</span>
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(spell.source)}${spell.sourceDetail ? ` (${escapeHtml(spell.sourceDetail)})` : ''}</span>
+          <span><b>Школа:</b> ${escapeHtml(schoolLabel)}</span>
+          <span><b>Классы:</b> ${escapeHtml(classLabels || '—')}</span>
+          ${spell.concentration ? '<span><b>Концентрация:</b> да</span>' : ''}
+          ${spell.ritual ? '<span><b>Ритуал:</b> да</span>' : ''}
+        </div>
+        <ul class="ref-bg-props">${meta.join('')}</ul>
+        ${spell.html || ''}
+      </div>
+    </div>`;
+}
+
 function updateRefItemsList() {
   if (!refContent) return;
   const listEl = refContent.querySelector('[data-ref-items-list]');
@@ -566,6 +672,12 @@ function updateRefItemsList() {
     listEl.innerHTML = items.length
       ? items.map(renderBackgroundItem).join('')
       : '<div class="empty">Предыстории не найдены</div>';
+  } else if (currentTab === 'spells') {
+    const items = filterSpells();
+    if (countEl) countEl.textContent = `Найдено заклинаний: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderSpellItem).join('')
+      : '<div class="empty">Заклинания не найдены</div>';
   }
 }
 
