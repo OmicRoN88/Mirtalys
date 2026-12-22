@@ -4,10 +4,14 @@
 
 export const DND_SOURCES = [
   'PHB 2024',
+  'DMG 2024',
   'Forgotten Realms: Heroes of Faerûn',
+  'Forgotten Realms: Adventures in Faerûn',
+  "Netheril's Fall",
   'Eberron: Forge of the Artificer',
   'Ravenloft: The Horrors Within',
   'Arcana Unleashed',
+  'Arcana Unleashed: Deadfall',
   "Astarion's Book of Hungers",
   'Lorwyn: First Light',
   'World of Warcraft'

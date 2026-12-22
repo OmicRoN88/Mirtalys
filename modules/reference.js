@@ -11,8 +11,15 @@ import {
 } from './reference-data.js';
 import { FEATS, FEAT_CATEGORIES } from './feats-data.js';
 import { BACKGROUNDS } from './backgrounds-data.js';
-import { SPELLS, SPELL_SCHOOLS, SPELL_CLASSES, SPELL_LEVEL_LABELS } from './spells-data.js';
-import { DND_SOURCES, SRD_ATTRIBUTION } from './dnd-sources.js';
+import {
+  SPELLS, SPELL_SCHOOLS, SPELL_CLASSES, SPELL_LEVEL_LABELS,
+  SPELL_CAST_TIMES, SPELL_SAVE_THROWS, SPELL_AREAS
+} from './spells-data.js';
+import {
+  ITEMS, ITEM_TYPES, ITEM_RARITIES, ITEM_CLASSES, ITEM_ATTUNEMENTS,
+  ITEM_WEAPONS, ITEM_ARMORS, ITEM_TOOLS
+} from './items-data.js';
+import { SRD_ATTRIBUTION } from './dnd-sources.js';
 
 const TABS = [
   { id: 'diseases',    name: 'Болезни' },
@@ -22,7 +29,8 @@ const TABS = [
   { id: 'chase',       name: 'Погоня' },
   { id: 'feats',       name: 'Черты' },
   { id: 'backgrounds', name: 'Предыстории' },
-  { id: 'spells',      name: 'Заклинания' }
+  { id: 'spells',      name: 'Заклинания' },
+  { id: 'items',       name: 'Магические предметы' }
 ];
 
 const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
@@ -34,9 +42,15 @@ let currentTab = 'diseases';
 let subView = null; // { type: 'crit'|'wild', key }
 
 const listFilters = {
-  feats: { query: '', category: 'all', source: 'all' },
-  backgrounds: { query: '', source: 'all', ability: 'all' },
-  spells: { query: '', level: 'all', school: 'all', class: 'all', source: 'all', concentration: 'all' }
+  feats: { query: '', category: 'all' },
+  backgrounds: { query: '', ability: 'all' },
+  spells: {
+    query: '', level: [], school: [], class: [], concentration: [], ritual: [],
+    castingTime: [], save: [], area: []
+  },
+  items: {
+    query: '', type: [], rarity: [], class: [], attunement: [], weapon: [], armor: [], tool: []
+  }
 };
 
 function createEmptyChaseSide(conMod = 0) {
@@ -123,6 +137,18 @@ function ensureWindow() {
   refContent.className = 'ref-content';
   // Делегирование: раскрытие строк, переходы внутри справочников, погоня
   refContent.addEventListener('click', e => {
+    const msSummary = e.target.closest('.ref-ms > summary');
+    if (msSummary) {
+      const current = msSummary.parentElement;
+      refContent.querySelectorAll('.ref-ms[open]').forEach(d => {
+        if (d !== current) d.open = false;
+      });
+      return;
+    }
+    if (!e.target.closest('.ref-ms')) {
+      refContent.querySelectorAll('.ref-ms[open]').forEach(d => { d.open = false; });
+    }
+
     const head = e.target.closest('.ref-item-head');
     if (head) {
       const body = head.parentElement.querySelector('.ref-item-body');
@@ -208,11 +234,26 @@ function ensureWindow() {
   });
 
   refContent.addEventListener('change', e => {
-    const filterSelect = e.target.closest('[data-ref-filter]');
-    if (filterSelect) {
+    const filterControl = e.target.closest('[data-ref-filter]');
+    if (filterControl) {
       const filters = listFilters[currentTab];
       if (!filters) return;
-      filters[filterSelect.dataset.refFilter] = filterSelect.value;
+      const field = filterControl.dataset.refFilter;
+      if (Array.isArray(filters[field])) {
+        const value = filterControl.value;
+        if (filterControl.checked) {
+          if (!filters[field].includes(value)) filters[field].push(value);
+        } else {
+          filters[field] = filters[field].filter(v => v !== value);
+        }
+        const details = filterControl.closest('.ref-ms');
+        if (details) {
+          const summary = details.querySelector('summary');
+          if (summary) summary.textContent = getMultiSelectSummaryText(details);
+        }
+      } else {
+        filters[field] = filterControl.value;
+      }
       updateRefItemsList();
       return;
     }
@@ -271,6 +312,9 @@ function renderTab(id) {
     updateRefItemsList();
   } else if (id === 'spells') {
     refContent.innerHTML = renderSpellsScreen();
+    updateRefItemsList();
+  } else if (id === 'items') {
+    refContent.innerHTML = renderItemsScreen();
     updateRefItemsList();
   }
 }
@@ -413,25 +457,47 @@ function renderChase() {
 const ABILITY_LABELS = {};
 ABILITIES.forEach(ab => { ABILITY_LABELS[ab.key] = ab.label; });
 
-function getSourceList(items) {
-  const sources = DND_SOURCES.slice();
-  items.forEach(item => {
-    if (item.source && !sources.includes(item.source)) sources.push(item.source);
-  });
-  return sources;
+function getMultiSelectSummaryText(details) {
+  const allLabel = details.dataset.allLabel || 'Все';
+  const checked = details.querySelectorAll('input[type="checkbox"]:checked');
+  if (!checked.length) return allLabel;
+  const labels = [...checked].map(input => input.dataset.label || input.value);
+  return labels.length <= 2 ? labels.join(', ') : `${labels.length} выбрано`;
 }
 
-function renderSourceOptions(selected, items) {
-  return '<option value="all">Все источники</option>' +
-    getSourceList(items).map(source =>
-      `<option value="${escapeAttr(source)}" ${selected === source ? 'selected' : ''}>${escapeHtml(source)}</option>`
-    ).join('');
+function renderMultiSelect({ label, field, allLabel, options, selected }) {
+  const selectedValues = Array.isArray(selected) ? selected.map(String) : [];
+  const selectedLabels = options
+    .filter(opt => selectedValues.includes(String(opt.id)))
+    .map(opt => opt.label);
+  const summary = selectedLabels.length === 0
+    ? allLabel
+    : (selectedLabels.length <= 2 ? selectedLabels.join(', ') : `${selectedLabels.length} выбрано`);
+  return `
+    <div class="field">
+      <span class="ref-filter-label">${escapeHtml(label)}</span>
+      <details class="ref-ms" data-all-label="${escapeAttr(allLabel)}">
+        <summary>${escapeHtml(summary)}</summary>
+        <div class="ref-ms-menu">
+          ${options.map(opt => {
+            const value = String(opt.id);
+            return `<label class="ref-ms-option"><input type="checkbox" data-ref-filter="${escapeAttr(field)}" data-label="${escapeAttr(opt.label)}" value="${escapeAttr(value)}" ${selectedValues.includes(value) ? 'checked' : ''}><span>${escapeHtml(opt.label)}</span></label>`;
+          }).join('')}
+        </div>
+      </details>
+    </div>`;
+}
+
+function hasAnySelected(selected, values) {
+  if (!Array.isArray(selected) || selected.length === 0) return true;
+  const list = (Array.isArray(values) ? values : [values]).map(String);
+  return selected.some(value => list.includes(String(value)));
 }
 
 function renderFeatsScreen() {
   const filters = listFilters.feats;
   return `
-    <div class="ref-filters">
+    <div class="ref-filters ref-filters-feats">
       <div class="field ref-search-field">
         <label for="ref-feats-search">Поиск по названию</label>
         <input type="text" id="ref-feats-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Alert или Бдительность">
@@ -443,12 +509,6 @@ function renderFeatsScreen() {
           ${FEAT_CATEGORIES.map(cat => `<option value="${cat.id}" ${filters.category === cat.id ? 'selected' : ''}>${escapeHtml(cat.label)}</option>`).join('')}
         </select>
       </div>
-      <div class="field">
-        <label for="ref-feats-source">Источник</label>
-        <select id="ref-feats-source" data-ref-filter="source">
-          ${renderSourceOptions(filters.source, FEATS)}
-        </select>
-      </div>
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -458,16 +518,10 @@ function renderFeatsScreen() {
 function renderBackgroundsScreen() {
   const filters = listFilters.backgrounds;
   return `
-    <div class="ref-filters">
+    <div class="ref-filters ref-filters-backgrounds">
       <div class="field ref-search-field">
         <label for="ref-backgrounds-search">Поиск по названию</label>
         <input type="text" id="ref-backgrounds-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Acolyte или Прислужник">
-      </div>
-      <div class="field">
-        <label for="ref-backgrounds-source">Источник</label>
-        <select id="ref-backgrounds-source" data-ref-filter="source">
-          ${renderSourceOptions(filters.source, BACKGROUNDS)}
-        </select>
       </div>
       <div class="field">
         <label for="ref-backgrounds-ability">Характеристика</label>
@@ -489,7 +543,6 @@ function filterFeats() {
     const haystack = `${feat.name || ''} ${feat.nameEn || ''}`.toLowerCase();
     if (query && !haystack.includes(query)) return false;
     if (filters.category !== 'all' && feat.category !== filters.category) return false;
-    if (filters.source !== 'all' && feat.source !== filters.source) return false;
     return true;
   });
 }
@@ -500,7 +553,6 @@ function filterBackgrounds() {
   return BACKGROUNDS.filter(bg => {
     const haystack = `${bg.name || ''} ${bg.nameEn || ''}`.toLowerCase();
     if (query && !haystack.includes(query)) return false;
-    if (filters.source !== 'all' && bg.source !== filters.source) return false;
     if (filters.ability !== 'all' && !(Array.isArray(bg.abilities) && bg.abilities.includes(filters.ability))) return false;
     return true;
   });
@@ -560,48 +612,29 @@ SPELL_CLASSES.forEach(cls => { SPELL_CLASS_LABELS[cls.id] = cls.label; });
 
 function renderSpellsScreen() {
   const filters = listFilters.spells;
-  const levelOptions = `<option value="all">Все круги</option>` +
-    SPELL_LEVEL_LABELS.map((label, index) =>
-      `<option value="${index}" ${filters.level === String(index) ? 'selected' : ''}>${escapeHtml(label)}</option>`
-    ).join('');
+  const levelOptions = SPELL_LEVEL_LABELS.map((label, index) => ({ id: String(index), label }));
+  const yesNoOptions = [
+    { id: 'yes', label: 'Да' },
+    { id: 'no', label: 'Нет' }
+  ];
+  const ritualOptions = [
+    { id: 'yes', label: 'Ритуал' },
+    { id: 'no', label: 'Не ритуал' }
+  ];
   return `
     <div class="ref-filters ref-filters-spells">
       <div class="field ref-search-field">
         <label for="ref-spells-search">Поиск по названию</label>
-        <input type="text" id="ref-spells-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Fireball или Cure Wounds">
+        <input type="text" id="ref-spells-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Fireball или Огненный шар">
       </div>
-      <div class="field">
-        <label for="ref-spells-level">Круг</label>
-        <select id="ref-spells-level" data-ref-filter="level">${levelOptions}</select>
-      </div>
-      <div class="field">
-        <label for="ref-spells-school">Школа</label>
-        <select id="ref-spells-school" data-ref-filter="school">
-          <option value="all">Все школы</option>
-          ${SPELL_SCHOOLS.map(school => `<option value="${school.id}" ${filters.school === school.id ? 'selected' : ''}>${escapeHtml(school.label)}</option>`).join('')}
-        </select>
-      </div>
-      <div class="field">
-        <label for="ref-spells-class">Класс</label>
-        <select id="ref-spells-class" data-ref-filter="class">
-          <option value="all">Все классы</option>
-          ${SPELL_CLASSES.map(cls => `<option value="${cls.id}" ${filters.class === cls.id ? 'selected' : ''}>${escapeHtml(cls.label)}</option>`).join('')}
-        </select>
-      </div>
-      <div class="field">
-        <label for="ref-spells-source">Источник</label>
-        <select id="ref-spells-source" data-ref-filter="source">
-          ${renderSourceOptions(filters.source, SPELLS)}
-        </select>
-      </div>
-      <div class="field">
-        <label for="ref-spells-concentration">Концентрация</label>
-        <select id="ref-spells-concentration" data-ref-filter="concentration">
-          <option value="all" ${filters.concentration === 'all' ? 'selected' : ''}>Любая</option>
-          <option value="yes" ${filters.concentration === 'yes' ? 'selected' : ''}>Да</option>
-          <option value="no" ${filters.concentration === 'no' ? 'selected' : ''}>Нет</option>
-        </select>
-      </div>
+      ${renderMultiSelect({ label: 'Круг', field: 'level', allLabel: 'Все круги', options: levelOptions, selected: filters.level })}
+      ${renderMultiSelect({ label: 'Школа', field: 'school', allLabel: 'Все школы', options: SPELL_SCHOOLS, selected: filters.school })}
+      ${renderMultiSelect({ label: 'Класс', field: 'class', allLabel: 'Все классы', options: SPELL_CLASSES, selected: filters.class })}
+      ${renderMultiSelect({ label: 'Концентрация', field: 'concentration', allLabel: 'Любая', options: yesNoOptions, selected: filters.concentration })}
+      ${renderMultiSelect({ label: 'Ритуал', field: 'ritual', allLabel: 'Любой', options: ritualOptions, selected: filters.ritual })}
+      ${renderMultiSelect({ label: 'Время сотворения', field: 'castingTime', allLabel: 'Любое', options: SPELL_CAST_TIMES, selected: filters.castingTime })}
+      ${renderMultiSelect({ label: 'Спасбросок', field: 'save', allLabel: 'Любой', options: SPELL_SAVE_THROWS, selected: filters.save })}
+      ${renderMultiSelect({ label: 'Область', field: 'area', allLabel: 'Любая', options: SPELL_AREAS, selected: filters.area })}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -611,16 +644,17 @@ function renderSpellsScreen() {
 function filterSpells() {
   const filters = listFilters.spells;
   const query = filters.query.trim().toLowerCase();
-  const level = filters.level === 'all' ? null : parseInt(filters.level, 10);
   return SPELLS.filter(spell => {
     const searchText = `${spell.name || ''} ${spell.nameEn || ''}`.toLowerCase();
     if (query && !searchText.includes(query)) return false;
-    if (level !== null && spell.level !== level) return false;
-    if (filters.school !== 'all' && spell.school !== filters.school) return false;
-    if (filters.class !== 'all' && !(Array.isArray(spell.classes) && spell.classes.includes(filters.class))) return false;
-    if (filters.source !== 'all' && spell.source !== filters.source) return false;
-    if (filters.concentration === 'yes' && !spell.concentration) return false;
-    if (filters.concentration === 'no' && spell.concentration) return false;
+    if (!hasAnySelected(filters.level, String(spell.level))) return false;
+    if (!hasAnySelected(filters.school, spell.school)) return false;
+    if (!hasAnySelected(filters.class, spell.classes)) return false;
+    if (!hasAnySelected(filters.concentration, spell.concentration ? 'yes' : 'no')) return false;
+    if (!hasAnySelected(filters.ritual, spell.ritual ? 'yes' : 'no')) return false;
+    if (!hasAnySelected(filters.castingTime, spell.castTimeTypes || [])) return false;
+    if (!hasAnySelected(filters.save, spell.saveThrows || [])) return false;
+    if (!hasAnySelected(filters.area, spell.areas || [])) return false;
     return true;
   });
 }
@@ -655,6 +689,88 @@ function renderSpellItem(spell) {
     </div>`;
 }
 
+const ITEM_TYPE_LABELS = {};
+ITEM_TYPES.forEach(type => { ITEM_TYPE_LABELS[type.id] = type.label; });
+const ITEM_RARITY_LABELS = {};
+ITEM_RARITIES.forEach(rarity => { ITEM_RARITY_LABELS[rarity.id] = rarity.label; });
+const ITEM_CLASS_LABELS = {};
+ITEM_CLASSES.forEach(cls => { ITEM_CLASS_LABELS[cls.id] = cls.label; });
+const ITEM_ATTUNEMENT_LABELS = {};
+ITEM_ATTUNEMENTS.forEach(att => { ITEM_ATTUNEMENT_LABELS[att.id] = att.label; });
+
+function renderItemsScreen() {
+  const filters = listFilters.items;
+  return `
+    <div class="ref-filters ref-filters-items">
+      <div class="field ref-search-field">
+        <label for="ref-items-search">Поиск по названию</label>
+        <input type="text" id="ref-items-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Potion of Healing или Зелье лечения">
+      </div>
+      ${renderMultiSelect({ label: 'Тип', field: 'type', allLabel: 'Все типы', options: ITEM_TYPES, selected: filters.type })}
+      ${renderMultiSelect({ label: 'Редкость', field: 'rarity', allLabel: 'Все редкости', options: ITEM_RARITIES, selected: filters.rarity })}
+      ${renderMultiSelect({ label: 'Классы', field: 'class', allLabel: 'Все классы', options: ITEM_CLASSES, selected: filters.class })}
+      ${renderMultiSelect({ label: 'Настройка', field: 'attunement', allLabel: 'Любая настройка', options: ITEM_ATTUNEMENTS, selected: filters.attunement })}
+      ${renderMultiSelect({ label: 'Оружие', field: 'weapon', allLabel: 'Любое оружие', options: ITEM_WEAPONS, selected: filters.weapon })}
+      ${renderMultiSelect({ label: 'Доспех', field: 'armor', allLabel: 'Любой доспех', options: ITEM_ARMORS, selected: filters.armor })}
+      ${renderMultiSelect({ label: 'Инструмент', field: 'tool', allLabel: 'Любой инструмент', options: ITEM_TOOLS, selected: filters.tool })}
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterItems() {
+  const filters = listFilters.items;
+  const query = filters.query.trim().toLowerCase();
+  return ITEMS.filter(item => {
+    const searchText = `${item.name || ''} ${item.nameEn || ''}`.toLowerCase();
+    if (query && !searchText.includes(query)) return false;
+    if (!hasAnySelected(filters.type, item.type)) return false;
+    if (!hasAnySelected(filters.rarity, item.rarity)) return false;
+    if (!hasAnySelected(filters.class, item.classes || [])) return false;
+    if (!hasAnySelected(filters.attunement, item.attunement)) return false;
+    if (!hasAnySelected(filters.weapon, item.weapons || [])) return false;
+    if (!hasAnySelected(filters.armor, item.armors || [])) return false;
+    if (!hasAnySelected(filters.tool, item.tools || [])) return false;
+    return true;
+  });
+}
+
+function renderItemCard(item) {
+  const typeLabel = ITEM_TYPE_LABELS[item.type] || item.type || '—';
+  const rarityLabel = ITEM_RARITY_LABELS[item.rarity] || item.rarity || '—';
+  const attunementLabel = ITEM_ATTUNEMENT_LABELS[item.attunement] || item.attunement || '—';
+  const itemClasses = item.classes || [];
+  const hasAllClasses = ITEM_CLASSES.length > 0 &&
+    itemClasses.length === ITEM_CLASSES.length &&
+    ITEM_CLASSES.every(cls => itemClasses.includes(cls.id));
+  const classLabels = hasAllClasses
+    ? 'все'
+    : itemClasses.map(id => ITEM_CLASS_LABELS[id] || id).join(', ');
+  const meta = [];
+  meta.push(`<span><b>Тип:</b> ${escapeHtml(typeLabel)}</span>`);
+  meta.push(`<span><b>Редкость:</b> ${escapeHtml(rarityLabel)}</span>`);
+  meta.push(`<span><b>Настройка:</b> ${escapeHtml(attunementLabel)}</span>`);
+  if (classLabels) meta.push(`<span><b>Классы:</b> ${escapeHtml(classLabels)}</span>`);
+  meta.push(`<span><b>Источник:</b> ${escapeHtml(item.source)}${item.sourceDetail ? ` (${escapeHtml(item.sourceDetail)})` : ''}</span>`);
+  const props = [];
+  if (item.price) props.push(`<li><b>Рекомендованная стоимость:</b> ${escapeHtml(item.price)}</li>`);
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-sub">${escapeHtml(typeLabel)} · ${escapeHtml(rarityLabel)}</span>
+        <span class="ref-item-badge">${escapeHtml(rarityLabel)}</span>
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">${meta.join('')}</div>
+        ${item.typeLine ? `<div class="ref-item-type-line">${escapeHtml(item.typeLine)}</div>` : ''}
+        ${props.length ? `<ul class="ref-bg-props">${props.join('')}</ul>` : ''}
+        ${item.html || ''}
+      </div>
+    </div>`;
+}
+
 function updateRefItemsList() {
   if (!refContent) return;
   const listEl = refContent.querySelector('[data-ref-items-list]');
@@ -679,6 +795,12 @@ function updateRefItemsList() {
     listEl.innerHTML = items.length
       ? items.map(renderSpellItem).join('')
       : '<div class="empty">Заклинания не найдены</div>';
+  } else if (currentTab === 'items') {
+    const items = filterItems();
+    if (countEl) countEl.textContent = `Найдено предметов: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderItemCard).join('')
+      : '<div class="empty">Предметы не найдены</div>';
   }
 }
 
