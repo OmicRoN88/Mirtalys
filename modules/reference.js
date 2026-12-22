@@ -4,20 +4,24 @@
    Стили окна — в style.css (классы .ref-*), здесь только логика.
    ============================================================ */
 
-import { escapeHtml } from './core.js';
+import { escapeHtml, escapeAttr, ABILITIES } from './core.js';
 import { DISEASES_INTRO, DISEASES } from './diseases-data.js';
 import {
   CRIT_FAIL_TABLES, CONDITIONS, WILD_MAGIC_TABLES, CHASE_INFO_HTML
 } from './reference-data.js';
+import { FEATS, FEAT_CATEGORIES } from './feats-data.js';
+import { BACKGROUNDS } from './backgrounds-data.js';
+import { DND_SOURCES, SRD_ATTRIBUTION } from './dnd-sources.js';
 
 const TABS = [
-  { id: 'diseases',   name: 'Болезни' },
-  { id: 'crits',      name: 'Крит. провалы' },
-  { id: 'conditions', name: 'Состояния' },
-  { id: 'wild',       name: 'Дикая магия' },
-  { id: 'chase',      name: 'Погоня' },
-  { id: 'spells',     name: 'Заклинания', soon: true },
-  { id: 'feats',      name: 'Черты',      soon: true }
+  { id: 'diseases',    name: 'Болезни' },
+  { id: 'crits',       name: 'Крит. провалы' },
+  { id: 'conditions',  name: 'Состояния' },
+  { id: 'wild',        name: 'Дикая магия' },
+  { id: 'chase',       name: 'Погоня' },
+  { id: 'feats',       name: 'Черты' },
+  { id: 'backgrounds', name: 'Предыстории' },
+  { id: 'spells',      name: 'Заклинания', soon: true }
 ];
 
 const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
@@ -27,6 +31,11 @@ let refTabsEl = null;
 let refContent = null;
 let currentTab = 'diseases';
 let subView = null; // { type: 'crit'|'wild', key }
+
+const listFilters = {
+  feats: { query: '', category: 'all', source: 'all' },
+  backgrounds: { query: '', source: 'all', ability: 'all' }
+};
 
 function createEmptyChaseSide(conMod = 0) {
   return { successes: [false, false, false], conMod, dashes: 0 };
@@ -187,7 +196,25 @@ function ensureWindow() {
     }
   });
 
+  refContent.addEventListener('input', e => {
+    const search = e.target.closest('[data-ref-search]');
+    if (!search) return;
+    const filters = listFilters[currentTab];
+    if (!filters) return;
+    filters.query = search.value;
+    updateRefItemsList();
+  });
+
   refContent.addEventListener('change', e => {
+    const filterSelect = e.target.closest('[data-ref-filter]');
+    if (filterSelect) {
+      const filters = listFilters[currentTab];
+      if (!filters) return;
+      filters[filterSelect.dataset.refFilter] = filterSelect.value;
+      updateRefItemsList();
+      return;
+    }
+
     const conInput = e.target.closest('[data-chase-con]');
     if (!conInput) return;
     const side = conInput.dataset.chaseCon;
@@ -234,6 +261,13 @@ function renderTab(id) {
   else if (id === 'conditions') refContent.innerHTML = renderConditions();
   else if (id === 'wild') refContent.innerHTML = renderWild();
   else if (id === 'chase') refContent.innerHTML = renderChase();
+  else if (id === 'feats') {
+    refContent.innerHTML = renderFeatsScreen();
+    updateRefItemsList();
+  } else if (id === 'backgrounds') {
+    refContent.innerHTML = renderBackgroundsScreen();
+    updateRefItemsList();
+  }
 }
 
 function renderDiseases() {
@@ -367,6 +401,172 @@ function renderChase() {
     <div class="actions" style="margin-top: 12px;">
       <button type="button" class="secondary small" data-chase-reset>Сбросить погоню</button>
     </div>`;
+}
+
+/* ---------- Черты и предыстории: поиск и фильтры ---------- */
+
+const ABILITY_LABELS = {};
+ABILITIES.forEach(ab => { ABILITY_LABELS[ab.key] = ab.label; });
+
+function getSourceList(items) {
+  const sources = DND_SOURCES.slice();
+  items.forEach(item => {
+    if (item.source && !sources.includes(item.source)) sources.push(item.source);
+  });
+  return sources;
+}
+
+function renderSourceOptions(selected, items) {
+  return '<option value="all">Все источники</option>' +
+    getSourceList(items).map(source =>
+      `<option value="${escapeAttr(source)}" ${selected === source ? 'selected' : ''}>${escapeHtml(source)}</option>`
+    ).join('');
+}
+
+function renderFeatsScreen() {
+  const filters = listFilters.feats;
+  return `
+    <div class="ref-filters">
+      <div class="field ref-search-field">
+        <label for="ref-feats-search">Поиск по названию</label>
+        <input type="text" id="ref-feats-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Alert или Бдительность">
+      </div>
+      <div class="field">
+        <label for="ref-feats-category">Категория</label>
+        <select id="ref-feats-category" data-ref-filter="category">
+          <option value="all">Все категории</option>
+          ${FEAT_CATEGORIES.map(cat => `<option value="${cat.id}" ${filters.category === cat.id ? 'selected' : ''}>${escapeHtml(cat.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ref-feats-source">Источник</label>
+        <select id="ref-feats-source" data-ref-filter="source">
+          ${renderSourceOptions(filters.source, FEATS)}
+        </select>
+      </div>
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function renderBackgroundsScreen() {
+  const filters = listFilters.backgrounds;
+  return `
+    <div class="ref-filters">
+      <div class="field ref-search-field">
+        <label for="ref-backgrounds-search">Поиск по названию</label>
+        <input type="text" id="ref-backgrounds-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Acolyte или Прислужник">
+      </div>
+      <div class="field">
+        <label for="ref-backgrounds-source">Источник</label>
+        <select id="ref-backgrounds-source" data-ref-filter="source">
+          ${renderSourceOptions(filters.source, BACKGROUNDS)}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ref-backgrounds-ability">Характеристика</label>
+        <select id="ref-backgrounds-ability" data-ref-filter="ability">
+          <option value="all">Любая характеристика</option>
+          ${ABILITIES.map(ab => `<option value="${ab.key}" ${filters.ability === ab.key ? 'selected' : ''}>${escapeHtml(ab.label)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterFeats() {
+  const filters = listFilters.feats;
+  const query = filters.query.trim().toLowerCase();
+  return FEATS.filter(feat => {
+    const haystack = `${feat.name || ''} ${feat.nameEn || ''}`.toLowerCase();
+    if (query && !haystack.includes(query)) return false;
+    if (filters.category !== 'all' && feat.category !== filters.category) return false;
+    if (filters.source !== 'all' && feat.source !== filters.source) return false;
+    return true;
+  });
+}
+
+function filterBackgrounds() {
+  const filters = listFilters.backgrounds;
+  const query = filters.query.trim().toLowerCase();
+  return BACKGROUNDS.filter(bg => {
+    const haystack = `${bg.name || ''} ${bg.nameEn || ''}`.toLowerCase();
+    if (query && !haystack.includes(query)) return false;
+    if (filters.source !== 'all' && bg.source !== filters.source) return false;
+    if (filters.ability !== 'all' && !(Array.isArray(bg.abilities) && bg.abilities.includes(filters.ability))) return false;
+    return true;
+  });
+}
+
+function renderFeatItem(feat) {
+  const cat = FEAT_CATEGORIES.find(item => item.id === feat.category);
+  const categoryLabel = cat ? cat.label : feat.category;
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(feat.name)}</span>
+        ${feat.nameEn ? `<span class="ref-item-sub">${escapeHtml(feat.nameEn)}</span>` : ''}
+        <span class="ref-item-badge">${escapeHtml(categoryLabel || '')}</span>
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(feat.source)}${feat.sourceDetail ? ` (${escapeHtml(feat.sourceDetail)})` : ''}</span>
+          ${feat.prerequisite ? `<span><b>Требование:</b> ${escapeHtml(feat.prerequisite)}</span>` : ''}
+          <span><b>Повторяемая:</b> ${feat.repeatable ? 'да' : 'нет'}</span>
+        </div>
+        ${feat.html || ''}
+      </div>
+    </div>`;
+}
+
+function renderBackgroundItem(bg) {
+  const abilities = Array.isArray(bg.abilities)
+    ? bg.abilities.map(key => ABILITY_LABELS[key] || key).join(', ')
+    : '';
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(bg.name)}</span>
+        ${bg.nameEn ? `<span class="ref-item-sub">${escapeHtml(bg.nameEn)}</span>` : ''}
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(bg.source)}${bg.sourceDetail ? ` (${escapeHtml(bg.sourceDetail)})` : ''}</span>
+        </div>
+        <ul class="ref-bg-props">
+          ${abilities ? `<li><b>Характеристики:</b> ${escapeHtml(abilities)}</li>` : ''}
+          ${bg.feat ? `<li><b>Черта:</b> ${escapeHtml(bg.feat)}</li>` : ''}
+          ${bg.skills ? `<li><b>Навыки:</b> ${escapeHtml(bg.skills)}</li>` : ''}
+          ${bg.tool ? `<li><b>Инструмент:</b> ${escapeHtml(bg.tool)}</li>` : ''}
+          ${bg.equipment ? `<li><b>Снаряжение:</b> ${escapeHtml(bg.equipment)}</li>` : ''}
+        </ul>
+        ${bg.html || ''}
+      </div>
+    </div>`;
+}
+
+function updateRefItemsList() {
+  if (!refContent) return;
+  const listEl = refContent.querySelector('[data-ref-items-list]');
+  const countEl = refContent.querySelector('[data-ref-count]');
+  if (!listEl) return;
+
+  if (currentTab === 'feats') {
+    const items = filterFeats();
+    if (countEl) countEl.textContent = `Найдено черт: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderFeatItem).join('')
+      : '<div class="empty">Черты не найдены</div>';
+  } else if (currentTab === 'backgrounds') {
+    const items = filterBackgrounds();
+    if (countEl) countEl.textContent = `Найдено предысторий: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderBackgroundItem).join('')
+      : '<div class="empty">Предыстории не найдены</div>';
+  }
 }
 
 /* ---------- Кнопка «Справочники» в меню ---------- */

@@ -2299,3 +2299,73 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
   flex: 0 1 220px;
   max-width: 220px;
 }
+
+/* ---------- Справочники: черты и предыстории ---------- */
+
+.ref-filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+  .ref-filters { grid-template-columns: 1fr; }
+}
+.ref-count {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+.ref-attribution {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+.ref-item-head.ref-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ref-item-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.ref-item-sub {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.ref-item-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(124, 92, 255, 0.18);
+  color: #c0b2ff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ref-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.ref-meta b { color: var(--text); }
+.ref-bg-props {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+.ref-bg-props li {
+  margin-bottom: 5px;
+  line-height: 1.45;
+  font-size: 0.88rem;
+}
+.ref-bg-props b { color: var(--gold); }
