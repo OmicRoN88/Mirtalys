@@ -50,10 +50,6 @@ import {
 } from './modules/reference.js';
 
 import {
-  initMusicHandlers
-} from './modules/music.js';
-
-import {
   initProgressionHandlers
 } from './modules/progression.js';
 
@@ -136,7 +132,6 @@ initPersonajHandlers();
 initTravelHandlers();
 initEncounterHandlers();
 initReferenceHandlers();
-initMusicHandlers();
 initProgressionHandlers();
 initMapHandlers();
 

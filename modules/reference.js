@@ -61,6 +61,12 @@ let bestiaryModule = null;
 let bestiaryById = new Map();
 let bestiaryLoading = null;
 let bestiarySearchTimer = null;
+let bestiary2014Loaded = false;
+let bestiary2014Loading = null;
+const BESTIARY_BATCH_SIZE = 120;
+let bestiaryFiltered = [];
+let bestiaryRenderedCount = 0;
+let bestiaryMoreObserver = null;
 
 // Безделушки: последний выпавший результат (в рамках сессии)
 let lastTrinketIndex = null;
@@ -318,6 +324,12 @@ function ensureWindow() {
     if (backToList) {
       resetTabSelection(currentTab);
       renderTab(currentTab);
+      return;
+    }
+
+    const bestiaryMore = e.target.closest('[data-bestiary-more]');
+    if (bestiaryMore) {
+      loadMoreBestiaryItems();
       return;
     }
 
@@ -605,6 +617,7 @@ function renderTab(id) {
     }
     refContent.innerHTML = renderBestiaryScreen();
     updateRefItemsList();
+    ensureBestiary2014Loaded();
   }
 }
 
@@ -624,6 +637,28 @@ function loadBestiaryModule() {
       });
   }
   return bestiaryLoading;
+}
+
+function ensureBestiary2014Loaded() {
+  if (!bestiaryModule || bestiary2014Loaded || bestiary2014Loading) return;
+  if (typeof bestiaryModule.loadBestiary2014 !== 'function') return;
+  bestiary2014Loading = bestiaryModule.loadBestiary2014()
+    .then(list => {
+      if (!bestiaryModule || !Array.isArray(list)) return;
+      bestiary2014Loaded = true;
+      const existing = new Set(bestiaryModule.BESTIARY.map(m => m.id));
+      const fresh = list.filter(m => m && !existing.has(m.id));
+      bestiaryModule.BESTIARY.push(...fresh);
+      bestiaryModule.BESTIARY.sort(bestiaryModule.sortBestiaryEntries);
+      bestiaryById = new Map(bestiaryModule.BESTIARY.map(m => [m.id, m]));
+      if (currentTab === 'bestiary' && refWindow && refWindow.style.display !== 'none') {
+        updateRefItemsList();
+      }
+    })
+    .catch(err => {
+      console.error('Не удалось загрузить бестиарий 2014:', err);
+      bestiary2014Loading = null;
+    });
 }
 
 function renderTileButton(kind, id, name, nameEn = '') {
@@ -1676,6 +1711,65 @@ function renderBestiaryItem(monster) {
     </div>`;
 }
 
+function renderBestiaryMoreButton(remaining) {
+  if (remaining <= 0) return '';
+  const batch = Math.min(BESTIARY_BATCH_SIZE, remaining);
+  return `<div class="ref-more-wrap" data-bestiary-more-wrap>
+    <button type="button" class="secondary ref-more-btn" data-bestiary-more>Показать ещё ${batch} (осталось ${remaining})</button>
+  </div>`;
+}
+
+function disconnectBestiaryMoreObserver() {
+  if (bestiaryMoreObserver) {
+    bestiaryMoreObserver.disconnect();
+    bestiaryMoreObserver = null;
+  }
+}
+
+function setupBestiaryMoreObserver(listEl) {
+  disconnectBestiaryMoreObserver();
+  const moreBtn = listEl ? listEl.querySelector('[data-bestiary-more]') : null;
+  if (!moreBtn || typeof IntersectionObserver === 'undefined') return;
+  bestiaryMoreObserver = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      loadMoreBestiaryItems();
+    }
+  }, { rootMargin: '500px 0px' });
+  bestiaryMoreObserver.observe(moreBtn);
+}
+
+function loadMoreBestiaryItems() {
+  if (currentTab !== 'bestiary' || !refContent) return;
+  const listEl = refContent.querySelector('[data-ref-items-list]');
+  if (!listEl) return;
+  if (bestiaryRenderedCount >= bestiaryFiltered.length) return;
+  disconnectBestiaryMoreObserver();
+  const oldMore = listEl.querySelector('[data-bestiary-more-wrap]');
+  if (oldMore) oldMore.remove();
+  const next = bestiaryFiltered.slice(bestiaryRenderedCount, bestiaryRenderedCount + BESTIARY_BATCH_SIZE);
+  bestiaryRenderedCount += next.length;
+  const remaining = bestiaryFiltered.length - bestiaryRenderedCount;
+  listEl.insertAdjacentHTML('beforeend', next.map(renderBestiaryItem).join('') + renderBestiaryMoreButton(remaining));
+  setupBestiaryMoreObserver(listEl);
+}
+
+function renderBestiaryList(listEl, countEl, monsters) {
+  disconnectBestiaryMoreObserver();
+  bestiaryFiltered = monsters;
+  bestiaryRenderedCount = Math.min(BESTIARY_BATCH_SIZE, monsters.length);
+  if (countEl) {
+    const loadingNote = bestiary2014Loaded ? '' : ' · загрузка редакции 2014…';
+    countEl.textContent = `Найдено существ: ${monsters.length}${loadingNote}`;
+  }
+  if (!monsters.length) {
+    listEl.innerHTML = `<div class="empty">Существа не найдены${bestiary2014Loaded ? '' : ' (редакция 2014 ещё загружается)'}</div>`;
+    return;
+  }
+  const initial = monsters.slice(0, bestiaryRenderedCount);
+  listEl.innerHTML = initial.map(renderBestiaryItem).join('') + renderBestiaryMoreButton(monsters.length - bestiaryRenderedCount);
+  setupBestiaryMoreObserver(listEl);
+}
+
 function renderBestiaryBody(monster) {
   const m = bestiaryModule;
   const st = monster.stats || {};
@@ -1808,10 +1902,7 @@ function updateRefItemsList() {
   } else if (currentTab === 'bestiary') {
     if (!bestiaryModule) return;
     const monsters = sortBestiaryList(filterBestiary());
-    if (countEl) countEl.textContent = `Найдено существ: ${monsters.length}`;
-    listEl.innerHTML = monsters.length
-      ? monsters.map(renderBestiaryItem).join('')
-      : '<div class="empty">Существа не найдены</div>';
+    renderBestiaryList(listEl, countEl, monsters);
   }
 }
 

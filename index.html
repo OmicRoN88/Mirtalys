@@ -37,12 +37,6 @@
     </div>
   </div>
   <div class="main-menu-section">
-    <div class="main-menu-section-title">Музыка</div>
-    <div class="main-menu-row">
-      <button data-modal="music">Музыка</button>
-    </div>
-  </div>
-  <div class="main-menu-section">
     <div class="main-menu-section-title">В разработке</div>
     <div class="main-menu-row">
       <button data-modal="map">Карта</button>
@@ -757,47 +751,6 @@
       </select>
     </div>
     <div id="stoila-list"></div>
-  </div>
-</div>
-
-<!-- ================= МУЗЫКА ================= -->
-<div class="modal-overlay" id="modal-music" style="display:none;">
-  <div class="modal music-modal">
-    <button class="modal-close" data-close>×</button>
-    <h2>Музыка</h2>
-
-    <div class="music-player-head">
-      <div class="music-now-playing" id="music-now-playing">Сейчас играет: —</div>
-      <div class="music-controls">
-        <button type="button" id="btn-music-toggle" class="secondary music-control-btn" title="Пауза / продолжить" aria-label="Пауза / продолжить" disabled>▶</button>
-        <button type="button" id="btn-music-stop" class="secondary music-control-btn" title="Остановить музыку" disabled>⏹ Стоп</button>
-      </div>
-    </div>
-
-    <div class="music-sliders">
-      <div class="music-progress-row">
-        <span class="music-time" id="music-current-time">0:00</span>
-        <input type="range" id="music-progress" class="music-slider" min="0" max="100" step="0.1" value="0" aria-label="Позиция трека" disabled>
-        <span class="music-time" id="music-duration">0:00</span>
-      </div>
-      <div class="music-volume-row">
-        <span class="music-volume-icon" title="Громкость">🔊</span>
-        <input type="range" id="music-volume" class="music-slider music-volume-slider" min="0" max="1" step="0.01" value="1" aria-label="Громкость">
-      </div>
-    </div>
-
-    <div id="music-categories-screen" class="music-screen">
-      <div class="section-title">Категории</div>
-      <div id="music-categories-list" class="row music-categories"></div>
-    </div>
-
-    <div id="music-tracks-screen" class="music-screen" style="display:none;">
-      <div class="music-tracks-head">
-        <button type="button" id="btn-music-back" class="secondary small">← Назад</button>
-        <span id="music-category-title" class="music-category-title"></span>
-      </div>
-      <div id="music-tracks-list" class="music-tracks-list"></div>
-    </div>
   </div>
 </div>
 

@@ -2,13 +2,30 @@
    BESTIARY-DATA.JS — Бестиарий (2024 + 2014)
    Данные сгенерированы парсером из next.dnd.su и 5e14.dnd.su.
    Модуль подключается лениво (dynamic import) при открытии вкладки.
+   2024 подключается сразу (2.5 МБ), 2014 (17 МБ) — отдельным JSON
+   через fetch/JSON.parse, чтобы не блокировать интерфейс.
    ============================================================ */
 
 import { BESTIARY_2024 } from './bestiary-2024-data.js';
-import { BESTIARY_2014 } from './bestiary-2014-data.js';
 
-export const BESTIARY = [...BESTIARY_2024, ...BESTIARY_2014]
-  .sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.edition.localeCompare(b.edition) || a.id.localeCompare(b.id));
+export function sortBestiaryEntries(a, b) {
+  return a.name.localeCompare(b.name, 'ru') || a.edition.localeCompare(b.edition) || a.id.localeCompare(b.id);
+}
+
+export const BESTIARY = [...BESTIARY_2024].sort(sortBestiaryEntries);
+
+let bestiary2014Promise = null;
+
+export function loadBestiary2014() {
+  if (!bestiary2014Promise) {
+    bestiary2014Promise = fetch(new URL('./bestiary-2014-data.json', import.meta.url))
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      });
+  }
+  return bestiary2014Promise;
+}
 
 export const BESTIARY_EDITIONS = [{"id":"2024","label":"2024"},{"id":"2014","label":"2014"}];
 export const BESTIARY_SIZES = [{"id":"tiny","label":"Крошечный"},{"id":"small","label":"Маленький"},{"id":"medium","label":"Средний"},{"id":"large","label":"Большой"},{"id":"huge","label":"Огромный"},{"id":"gargantuan","label":"Громадный"},{"id":"small_or_medium","label":"Маленький или средний"},{"id":"swarm_small_tiny","label":"Маленький рой крошечных"},{"id":"swarm_medium_tiny","label":"Средний рой крошечных"},{"id":"swarm_large_tiny","label":"Большой рой крошечных"},{"id":"swarm_large_small","label":"Большой рой маленьких"},{"id":"swarm_large_medium","label":"Большой рой средних"}];
