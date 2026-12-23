@@ -58,13 +58,22 @@
     <button class="modal-close" data-close>×</button>
     <h2>Бой</h2>
     <div class="encounter-header">
-      <div class="encounter-round" id="encounter-round">Бой не начат</div>
+      <div class="encounter-header-left">
+        <div class="encounter-round" id="encounter-round">Бой не начат</div>
+        <button type="button" id="btn-enc-lock" class="secondary small enc-lock-btn" title="Зафиксировать порядок">🔓</button>
+      </div>
       <div class="encounter-actions-top">
-        <button id="btn-add-players-enc" class="secondary small">Добавить игроков</button>
-        <button id="btn-add-enemy-enc" class="danger small">Добавить врага</button>
+        <div class="enc-options">
+          <button type="button" id="btn-enc-options" class="secondary small">Опции боя</button>
+          <div class="enc-options-menu" id="enc-options-menu" hidden>
+            <button id="btn-add-players-enc" class="success-btn small">Добавить игроков</button>
+            <button id="btn-add-npc-enc" class="npc-btn small">Добавить НИП</button>
+            <button id="btn-add-enemy-enc" class="danger small">Добавить врага</button>
+            <button id="btn-encounter-history" class="secondary small">История</button>
+            <button id="btn-finish-enc" class="secondary small">Завершить</button>
+          </div>
+        </div>
         <button id="btn-next-turn" class="warn">Начать бой</button>
-        <button id="btn-encounter-history" class="secondary small">История</button>
-        <button id="btn-finish-enc" class="secondary small">Закончить</button>
       </div>
     </div>
     <div id="encounter-list" class="encounter-list"></div>
@@ -82,24 +91,6 @@
       <button id="btn-start-surprise-players" class="success-btn" style="width: 100%;">Неожиданный бой. Игроки</button>
       <button id="btn-start-surprise-enemies" class="danger" style="width: 100%;">Неожиданный бой. Враги</button>
     </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="modal-damage" style="display:none;">
-  <div class="modal">
-    <button class="modal-close" data-close>×</button>
-    <h2 id="damage-modal-title">Урон</h2>
-    <div class="field" style="margin-bottom: 12px;">
-      <label for="damage-value">Значение</label>
-      <input type="number" id="damage-value" min="1" step="1" value="1">
-    </div>
-    <div class="section-title">Цели</div>
-    <div id="damage-targets-list" class="add-players-list"></div>
-    <div class="actions" style="margin-top: 16px;">
-      <button id="btn-confirm-damage" class="warn">Применить</button>
-      <button id="btn-cancel-damage" class="secondary">Отмена</button>
-    </div>
-    <div class="error" id="damage-error"></div>
   </div>
 </div>
 
@@ -173,6 +164,51 @@
       <button id="btn-cancel-add-enemy" class="secondary">Отмена</button>
     </div>
     <div class="error" id="enemy-error"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-add-npc" style="display:none;">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Добавить НИП</h2>
+    <div class="row">
+      <div class="field" style="grid-column: span 2;">
+        <label for="npc-name">Имя</label>
+        <input type="text" id="npc-name" placeholder="Стражник">
+      </div>
+      <div class="field">
+        <label for="npc-attitude">Отношение</label>
+        <select id="npc-attitude">
+          <option value="friendly">Дружелюбный</option>
+          <option value="neutral">Нейтральный</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npc-count">Количество</label>
+        <input type="number" id="npc-count" min="1" step="1" value="1">
+      </div>
+      <div class="field">
+        <label for="npc-hp">Макс. HP</label>
+        <input type="number" id="npc-hp" min="1" step="1" value="11">
+      </div>
+      <div class="field">
+        <label for="npc-ac">КД</label>
+        <input type="number" id="npc-ac" min="1" step="1" value="12">
+      </div>
+      <div class="field">
+        <label for="npc-init-bonus">Бонус инициативы</label>
+        <input type="number" id="npc-init-bonus" min="-10" step="1" value="0">
+      </div>
+    </div>
+    <div class="field" style="flex-direction: row; align-items: center; gap: 8px; margin-bottom: 12px;">
+      <input type="checkbox" id="npc-roll-d20" checked style="width: auto;">
+      <label for="npc-roll-d20" style="text-transform: none; font-size: 0.9rem; color: var(--text);">Бросок d20 (для каждого отдельно)</label>
+    </div>
+    <div class="actions" style="margin-top: 12px;">
+      <button id="btn-confirm-add-npc" class="npc-btn">Добавить</button>
+      <button id="btn-cancel-add-npc" class="secondary">Отмена</button>
+    </div>
+    <div class="error" id="npc-error"></div>
   </div>
 </div>
 

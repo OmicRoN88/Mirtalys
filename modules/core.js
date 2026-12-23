@@ -165,7 +165,8 @@ function defaultState() {
     mapRoutes: [],
     encounter: {
       active: false, round: 1, turnIndex: 0, combatants: [],
-      finished: false, logs: {}, history: [], surpriseSide: null
+      finished: false, logs: {}, history: [], surpriseSide: null,
+      positionsLocked: false, manualOrder: false
     }
   };
 }
@@ -183,7 +184,8 @@ export function loadState() {
     if (!isObject(s.encounter) || !Array.isArray(s.encounter.combatants)) {
       s.encounter = {
         active: false, round: 1, turnIndex: 0, combatants: [],
-        finished: false, logs: {}, history: [], surpriseSide: null
+        finished: false, logs: {}, history: [], surpriseSide: null,
+        positionsLocked: false, manualOrder: false
       };
     } else {
       if (!isObject(s.encounter.logs)) s.encounter.logs = {};
@@ -193,6 +195,8 @@ export function loadState() {
       if (typeof s.encounter.active !== 'boolean') s.encounter.active = false;
       if (typeof s.encounter.finished !== 'boolean') s.encounter.finished = false;
       if (!s.encounter.surpriseSide) s.encounter.surpriseSide = null;
+      if (typeof s.encounter.positionsLocked !== 'boolean') s.encounter.positionsLocked = false;
+      if (typeof s.encounter.manualOrder !== 'boolean') s.encounter.manualOrder = false;
     }
 
     if (!s.accounts) s.accounts = {};

@@ -39,6 +39,17 @@ function isIncapacitated(c) {
 function isDead(c) { return c.status === 'dead'; }
 function isUnconscious(c) { return c.status === 'unconscious'; }
 function isStable(c) { return c.status === 'stable'; }
+function isNpc(c) { return !!(c && c.isNpc); }
+function isPlayerCharacter(c) { return !c.isEnemy && !isNpc(c); }
+
+const SHIELD_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2 L20 5 V11 C20 16 16.5 20 12 22 C7.5 20 4 16 4 11 V5 Z"/></svg>';
+
+function getActiveCombatant() {
+  const enc = state.encounter;
+  if (!enc.active) return null;
+  const sorted = sortCombatants(enc.combatants);
+  return sorted[enc.turnIndex] || null;
+}
 
 function isSurprised(c) {
   const enc = state.encounter;
@@ -108,17 +119,19 @@ function ensureDeathSaves(c) {
 
 function sortByInitiative(arr) {
   return [...arr].sort((a, b) => {
+    const oa = typeof a.orderIndex === 'number' ? a.orderIndex : 0;
+    const ob = typeof b.orderIndex === 'number' ? b.orderIndex : 0;
+    if (state.encounter.manualOrder) return oa - ob;
     const ia = a.initiative || 0;
     const ib = b.initiative || 0;
     if (ia !== ib) return ib - ia;
-    const oa = typeof a.orderIndex === 'number' ? a.orderIndex : 0;
-    const ob = typeof b.orderIndex === 'number' ? b.orderIndex : 0;
     return oa - ob;
   });
 }
 
 function sortCombatants(arr) {
   const enc = state.encounter;
+  if (enc.manualOrder) return sortByInitiative(arr);
   const base = sortByInitiative(arr);
   if (enc.round !== 1 || !enc.surpriseSide) return base;
 
@@ -135,29 +148,51 @@ function sortCombatants(arr) {
    МИНИ-ДИАЛОГ: HP / THP
    ============================================================ */
 
-function adjustMaxHp(combatant, delta) {
+function adjustMaxHp(combatant, delta, sourceLog = null, sourceName = '') {
   if (typeof combatant.baseMaxHp !== 'number') combatant.baseMaxHp = combatant.maxHp;
+  const prefix = sourceName ? `${sourceName}: ` : '';
   if (delta > 0) {
     combatant.maxHp += delta;
     combatant.hp = Math.min(combatant.maxHp, combatant.hp + delta);
-    addHistory(`${combatant.name}: макс. ХП +${delta} (теперь ${combatant.maxHp})`);
+    if (sourceLog) sourceLog.heal += delta;
+    addHistory(`${prefix}${combatant.name}: макс. ХП +${delta} (теперь ${combatant.maxHp})`);
   } else {
     const amount = -delta;
     const dec = Math.min(amount, combatant.maxHp - 1);
     combatant.maxHp -= dec;
     combatant.hp = Math.max(0, Math.min(combatant.hp - amount, combatant.maxHp));
-    addHistory(`${combatant.name}: макс. ХП −${dec} (теперь ${combatant.maxHp})`);
+    if (sourceLog) sourceLog.damage += dec;
+    addHistory(`${prefix}${combatant.name}: макс. ХП −${dec} (теперь ${combatant.maxHp})`);
   }
 }
 
 function showHpDialog(combatant, onDone) {
+  const enc = state.encounter;
+  const active = getActiveCombatant();
+  let sourceId = active ? active.id : null;
+  const sourceParticipants = sortCombatants(enc.combatants);
   const overlay = document.createElement('div');
   overlay.className = 'dialog-overlay';
   overlay.innerHTML = `
-    <div class="dialog">
+    <div class="dialog enc-hp-dialog">
       <p>${escapeHtml(combatant.name)}<br>
         HP: ${combatant.hp}/${combatant.maxHp}${combatant.tempHp ? ` <span style="color:var(--accent);">THP: ${combatant.tempHp}</span>` : ''}
       </p>
+      <div class="enc-hp-source-row">
+        <button type="button" class="secondary small enc-source-btn" data-source-toggle>Источник</button>
+        <span class="enc-source-current" data-source-current></span>
+      </div>
+      <div class="enc-source-panel" data-source-panel hidden>
+        <div class="enc-source-title">Источник действия</div>
+        <div class="enc-source-list">
+          ${sourceParticipants.map(c => `
+            <label class="enc-source-option">
+              <input type="checkbox" data-source-option="${escapeAttr(c.id)}" ${c.id === sourceId ? 'checked' : ''}>
+              <span class="enc-source-name ${c.isEnemy ? 'enc-target-enemy' : isNpc(c) ? 'enc-target-npc' : 'enc-target-player'}">${escapeHtml(c.name)}</span>
+              <span class="enc-source-hp">HP ${c.hp}/${c.maxHp}</span>
+            </label>`).join('')}
+        </div>
+      </div>
       <input type="number" id="hp-dialog-input" min="0" placeholder="Значение" style="margin-bottom: 16px;">
       <div class="dialog-actions" style="flex-wrap: wrap;">
         <button class="secondary" data-cancel>Отмена</button>
@@ -171,11 +206,49 @@ function showHpDialog(combatant, onDone) {
   `;
   document.body.appendChild(overlay);
   const input = overlay.querySelector('#hp-dialog-input');
+  const sourceBtn = overlay.querySelector('[data-source-toggle]');
+  const sourceCurrent = overlay.querySelector('[data-source-current]');
+  const sourcePanel = overlay.querySelector('[data-source-panel]');
+  const sourceOptions = [...overlay.querySelectorAll('[data-source-option]')];
+
+  const getSource = () => (sourceId ? enc.combatants.find(c => c.id === sourceId) || null : null);
+  const updateSourceLabel = () => {
+    const source = getSource();
+    if (sourceCurrent) sourceCurrent.textContent = source ? source.name : 'не выбран';
+  };
+  updateSourceLabel();
+
+  sourceBtn.addEventListener('click', () => {
+    sourcePanel.hidden = !sourcePanel.hidden;
+  });
+  sourceOptions.forEach(cb => {
+    cb.addEventListener('change', () => {
+      if (!cb.checked) {
+        sourceId = null;
+        updateSourceLabel();
+        return;
+      }
+      sourceId = cb.dataset.sourceOption;
+      sourceOptions.forEach(other => { if (other !== cb) other.checked = false; });
+      updateSourceLabel();
+      input.focus();
+    });
+  });
+
   input.focus();
   const close = () => overlay.remove();
   const readVal = () => {
     const val = parseInt(input.value, 10);
     return (!isNaN(val) && val > 0) ? val : null;
+  };
+
+  const getSourceLogData = () => {
+    const source = getSource();
+    return {
+      source,
+      sourceName: source ? source.name : '',
+      sourceLog: source ? getLogEntry(source.id) : null
+    };
   };
 
   overlay.querySelector('[data-cancel]').addEventListener('click', close);
@@ -184,8 +257,10 @@ function showHpDialog(combatant, onDone) {
   overlay.querySelector('[data-damage]').addEventListener('click', () => {
     const val = readVal();
     if (val === null) return;
-    applyDamage(combatant, val, null);
-    addHistory(`${combatant.name}: урон ${val}`);
+    const { sourceName, sourceLog } = getSourceLogData();
+    applyDamage(combatant, val, sourceLog);
+    if (sourceName) addHistory(`${sourceName} наносит ${val} урона: ${combatant.name}`);
+    else addHistory(`${combatant.name}: урон ${val}`);
     persist();
     close();
     onDone();
@@ -194,8 +269,10 @@ function showHpDialog(combatant, onDone) {
   overlay.querySelector('[data-heal]').addEventListener('click', () => {
     const val = readVal();
     if (val === null) return;
-    const healed = applyHeal(combatant, val, null);
-    addHistory(`${combatant.name}: исцеление ${healed}`);
+    const { sourceName, sourceLog } = getSourceLogData();
+    const healed = applyHeal(combatant, val, sourceLog);
+    if (sourceName) addHistory(`${sourceName} исцеляет ${combatant.name} на ${healed}`);
+    else addHistory(`${combatant.name}: исцеление ${healed}`);
     persist();
     close();
     onDone();
@@ -204,8 +281,11 @@ function showHpDialog(combatant, onDone) {
   overlay.querySelector('[data-thp]').addEventListener('click', () => {
     const val = readVal();
     if (val === null) return;
+    const { sourceName, sourceLog } = getSourceLogData();
     combatant.tempHp = val;
-    addHistory(`${combatant.name}: временные ХП ${val}`);
+    if (sourceLog) sourceLog.heal += val;
+    if (sourceName) addHistory(`${sourceName} исцеляет ${combatant.name} (временные ХП): +${val}`);
+    else addHistory(`${combatant.name}: временные ХП ${val}`);
     persist();
     close();
     onDone();
@@ -214,7 +294,8 @@ function showHpDialog(combatant, onDone) {
   overlay.querySelector('[data-max-up]').addEventListener('click', () => {
     const val = readVal();
     if (val === null) return;
-    adjustMaxHp(combatant, val);
+    const { sourceName, sourceLog } = getSourceLogData();
+    adjustMaxHp(combatant, val, sourceLog, sourceName);
     persist();
     close();
     onDone();
@@ -223,7 +304,8 @@ function showHpDialog(combatant, onDone) {
   overlay.querySelector('[data-max-down]').addEventListener('click', () => {
     const val = readVal();
     if (val === null) return;
-    adjustMaxHp(combatant, -val);
+    const { sourceName, sourceLog } = getSourceLogData();
+    adjustMaxHp(combatant, -val, sourceLog, sourceName);
     persist();
     close();
     onDone();
@@ -239,13 +321,12 @@ function showAcDialog(combatant, onDone) {
   overlay.className = 'dialog-overlay';
   overlay.innerHTML = `
     <div class="dialog">
-      <p>${escapeHtml(combatant.name)} — КД: <b id="ac-display">${combatant.ac}</b> <span id="ac-shield-icon" style="color: var(--gold);">${combatant.shield ? '🛡' : ''}</span></p>
+      <p>${escapeHtml(combatant.name)} — КД: <b id="ac-display">${combatant.ac}</b></p>
       <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap;">
         <button class="danger" data-ac="-2">−2 КД</button>
         <button class="danger" data-ac="-1">−1 КД</button>
         <button class="success-btn" data-ac="+1">+1 КД</button>
         <button class="success-btn" data-ac="+2">+2 КД</button>
-        <button class="${combatant.shield ? 'success-btn' : 'warn'}" data-ac="shield" aria-pressed="${combatant.shield ? 'true' : 'false'}">🛡 Щит +2</button>
       </div>
       <div class="dialog-actions">
         <button class="secondary" data-cancel>Закрыть</button>
@@ -254,10 +335,6 @@ function showAcDialog(combatant, onDone) {
   `;
   document.body.appendChild(overlay);
   const acDisplay = overlay.querySelector('#ac-display');
-  const shieldIcon = overlay.querySelector('#ac-shield-icon');
-  const shieldBtn = overlay.querySelector('[data-ac="shield"]');
-  if (combatant.shield) shieldBtn.textContent = '🛡 Щит +2 ✓';
-
   const close = () => {
     overlay.remove();
     onDone();
@@ -268,25 +345,8 @@ function showAcDialog(combatant, onDone) {
 
   overlay.querySelectorAll('[data-ac]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const val = btn.dataset.ac;
-      if (val === 'shield') {
-        if (combatant.shield) {
-          combatant.shield = false;
-          combatant.ac -= 2;
-          addHistory(`${combatant.name}: щит снят (КД ${combatant.ac})`);
-        } else {
-          combatant.shield = true;
-          combatant.ac += 2;
-          addHistory(`${combatant.name}: щит надет (КД ${combatant.ac})`);
-        }
-        shieldBtn.textContent = combatant.shield ? '🛡 Щит +2 ✓' : '🛡 Щит +2';
-        shieldBtn.className = combatant.shield ? 'success-btn' : 'warn';
-        shieldBtn.setAttribute('aria-pressed', combatant.shield ? 'true' : 'false');
-        shieldIcon.textContent = combatant.shield ? '🛡' : '';
-      } else {
-        combatant.ac += parseInt(val, 10);
-        addHistory(`${combatant.name}: КД изменён на ${combatant.ac}`);
-      }
+      combatant.ac += parseInt(btn.dataset.ac, 10);
+      addHistory(`${combatant.name}: КД изменён на ${combatant.ac}`);
       acDisplay.textContent = combatant.ac;
       persist();
     });
@@ -309,13 +369,14 @@ function applyDamage(target, val, sourceLog) {
   const damageToHp = dmg;
   const currentHp = target.hp;
   const maxHp = target.maxHp;
-  const isMassiveDeath = !target.isEnemy && damageToHp >= currentHp + maxHp;
+  const isPlayer = isPlayerCharacter(target);
+  const isMassiveDeath = isPlayer && damageToHp >= currentHp + maxHp;
   const newHp = currentHp - damageToHp;
 
   if (newHp <= 0) {
     target.hp = 0;
 
-    if (target.isEnemy) {
+    if (target.isEnemy || isNpc(target)) {
       if (target.status !== 'dead') {
         target.status = 'dead';
         if (sourceLog) sourceLog.kills += 1;
@@ -377,171 +438,13 @@ function applyHeal(target, val, sourceLog) {
       if (!target.conditions.includes('Опрокинутый')) {
         target.conditions.push('Опрокинутый');
       }
-    } else if (target.status === 'dead' && !target.isEnemy) {
+    } else if (target.status === 'dead' && isPlayerCharacter(target)) {
       target.status = 'alive';
     }
   }
 
   if (sourceLog) sourceLog.heal += healed;
   return healed;
-}
-
-/* ============================================================
-   МОДАЛКА УРОНА / ИСЦЕЛЕНИЯ
-   ============================================================ */
-
-let damageMode = 'damage';
-let damageSourceId = null;
-
-function calcDamageValue(row, baseVal, roundFn) {
-  let val = baseVal;
-  if (damageMode === 'damage') {
-    const resistCb = row.querySelector('[data-resist]');
-    const saveCb = row.querySelector('[data-save-success]');
-    if (resistCb && resistCb.checked) val = roundFn(val / 2);
-    if (saveCb && saveCb.checked) val = roundFn(val / 2);
-  }
-  return val;
-}
-
-function updateDamagePreview() {
-  const list = $('damage-targets-list');
-  const valInput = $('damage-value');
-  if (!list || !valInput) return;
-  const baseVal = parseInt(valInput.value, 10);
-  const enc = state.encounter;
-  const source = enc.combatants.find(c => c.id === damageSourceId);
-  const roundFn = source && source.isEnemy ? Math.floor : Math.ceil;
-  list.querySelectorAll('.enc-target-row').forEach(row => {
-    const calc = row.querySelector('[data-calc-dmg]');
-    if (!calc) return;
-    const targetCheckbox = row.querySelector('[data-damage-target]');
-    if (!targetCheckbox || !targetCheckbox.checked || targetCheckbox.disabled || isNaN(baseVal) || baseVal <= 0) {
-      calc.textContent = '';
-      return;
-    }
-    calc.textContent = calcDamageValue(row, baseVal, roundFn);
-  });
-}
-
-function openDamageModal(sourceId, mode) {
-  damageMode = mode;
-  damageSourceId = sourceId;
-  const modal = $('modal-damage');
-  const list = $('damage-targets-list');
-  const title = $('damage-modal-title');
-  const valInput = $('damage-value');
-  const errEl = $('damage-error');
-  if (!modal || !list) return;
-
-  if (title) title.textContent = mode === 'damage' ? 'Нанести урон' : 'Исцелить';
-  if (valInput) valInput.value = '1';
-  if (errEl) errEl.textContent = '';
-
-  const enc = state.encounter;
-  const source = enc.combatants.find(c => c.id === sourceId);
-  const sourceIsEnemy = source ? source.isEnemy : false;
-
-  const sorted = sortByInitiative(enc.combatants);
-
-  const ordered = sorted.sort((a, b) => {
-    if (sourceIsEnemy) {
-      if (a.isEnemy !== b.isEnemy) return a.isEnemy ? 1 : -1;
-    } else {
-      if (a.isEnemy !== b.isEnemy) return a.isEnemy ? -1 : 1;
-    }
-    return 0;
-  });
-
-  list.innerHTML = ordered.map(c => {
-    const dead = isDead(c);
-    const nameClass = c.isEnemy ? 'enc-target-enemy' : 'enc-target-player';
-    const thpHtml = c.tempHp > 0
-      ? `<span class="enc-target-thp">(+${c.tempHp} THP)</span>`
-      : '';
-    // Галочки показываем только в режиме урона
-    const checkboxes = (mode === 'damage')
-      ? `<label class="enc-dmg-check"><input type="checkbox" data-resist="${c.id}"> Сопротивление</label>
-         <label class="enc-dmg-check"><input type="checkbox" data-save-success="${c.id}"> Успех спасброска</label>`
-      : '';
-    return `
-      <div class="enc-target-row ${dead ? 'already' : ''}">
-        <label class="enc-target-pick">
-          <input type="checkbox" data-damage-target="${c.id}" ${dead ? 'disabled' : ''}>
-          <span class="enc-target-name ${nameClass}">${escapeHtml(c.name)}</span>
-          <span class="enc-target-hp">HP ${c.hp}/${c.maxHp}</span>
-          ${thpHtml}
-        </label>
-        <span class="enc-target-checks">${mode === 'damage' ? `<span class="enc-calc-dmg" data-calc-dmg="${c.id}"></span>` : ''}${checkboxes}</span>
-        ${dead ? '<span class="hint">(мертв)</span>' : ''}
-      </div>
-    `;
-  }).join('');
-
-  modal.style.display = 'flex';
-  updateDamagePreview();
-}
-
-function confirmDamage() {
-  const list = $('damage-targets-list');
-  const valInput = $('damage-value');
-  const errEl = $('damage-error');
-  if (!list || !valInput) return;
-  if (errEl) errEl.textContent = '';
-
-  const baseVal = parseInt(valInput.value, 10);
-  if (isNaN(baseVal) || baseVal <= 0) {
-    if (errEl) errEl.textContent = 'Введите значение больше 0';
-    return;
-  }
-
-  const enc = state.encounter;
-  const source = enc.combatants.find(c => c.id === damageSourceId);
-  const sourceIsEnemy = source ? source.isEnemy : false;
-  const sourceLog = source ? getLogEntry(source.id) : null;
-
-  // Округление: игрок вверх, враг вниз
-  const roundFn = sourceIsEnemy ? Math.floor : Math.ceil;
-
-  let applied = 0;
-  const results = [];
-  list.querySelectorAll('.enc-target-row').forEach(row => {
-    const targetCheckbox = row.querySelector('[data-damage-target]');
-    if (!targetCheckbox || !targetCheckbox.checked || targetCheckbox.disabled) return;
-
-    const targetId = targetCheckbox.dataset.damageTarget;
-    const target = enc.combatants.find(c => c.id === targetId);
-    if (!target) return;
-
-    // Итоговый урон с учётом галочек
-    if (damageMode === 'damage') {
-      const val = calcDamageValue(row, baseVal, roundFn);
-      applyDamage(target, val, sourceLog);
-      results.push({ name: target.name, value: val });
-    } else {
-      const healed = applyHeal(target, baseVal, sourceLog);
-      results.push({ name: target.name, value: healed });
-    }
-    applied++;
-  });
-
-  if (!applied) {
-    if (errEl) errEl.textContent = 'Выберите хотя бы одну цель';
-    return;
-  }
-
-  const sourceName = source ? source.name : 'Неизвестный';
-  if (damageMode === 'damage') {
-    if (results.length === 1) addHistory(`${sourceName} наносит ${results[0].value} урона: ${results[0].name}`);
-    else addHistory(`${sourceName} наносит урон: ${results.map(r => `${r.name} — ${r.value}`).join(', ')}`);
-  } else {
-    if (results.length === 1) addHistory(`${sourceName} исцеляет ${results[0].name} на ${results[0].value}`);
-    else addHistory(`${sourceName} исцеляет: ${results.map(r => `${r.name} — ${r.value}`).join(', ')}`);
-  }
-
-  persist();
-  $('modal-damage').style.display = 'none';
-  renderEncounter();
 }
 
 /* ============================================================
@@ -553,17 +456,22 @@ export function renderEncounter() {
   const roundEl = $('encounter-round');
   const nextBtn = $('btn-next-turn');
   const finishBtn = $('btn-finish-enc');
+  const lockBtn = $('btn-enc-lock');
   if (!container) return;
 
   const enc = state.encounter;
+  const locked = !!enc.positionsLocked;
   enc.combatants.forEach(c => {
     resetOldResources(c, enc.round);
   });
 
   if (nextBtn) {
-    if (enc.active) {
+    if (enc.finished) {
+      nextBtn.textContent = 'Логи боя';
+      nextBtn.className = 'warn';
+    } else if (enc.active) {
       nextBtn.textContent = 'Следующий ход';
-      nextBtn.className = 'success-btn';
+      nextBtn.className = 'warn';
     } else {
       nextBtn.textContent = 'Начать бой';
       nextBtn.className = 'warn';
@@ -571,9 +479,18 @@ export function renderEncounter() {
   }
 
   if (finishBtn) {
-    finishBtn.textContent = enc.finished ? 'Логи' : 'Закончить';
+    finishBtn.textContent = 'Завершить';
     finishBtn.className = 'secondary small';
   }
+
+  if (lockBtn) {
+    lockBtn.textContent = locked ? '🔒' : '🔓';
+    lockBtn.title = locked ? 'Порядок зафиксирован (нажмите, чтобы снять)' : 'Зафиксировать порядок';
+    lockBtn.classList.toggle('locked', locked);
+    lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false');
+  }
+
+  container.className = 'encounter-list' + (locked ? ' positions-locked' : '');
 
   if (!enc.combatants.length) {
     container.innerHTML = '<div class="empty">Нет участников боя</div>';
@@ -599,9 +516,10 @@ export function renderEncounter() {
     const hpClass = getHpColorClass(c);
     const lowHp = c.hp > 0 && c.hp <= c.maxHp * 0.5;
     const incap = isIncapacitated(c);
+    const npc = isNpc(c);
 
     let rowClass = 'encounter-row';
-    rowClass += c.isEnemy ? ' enemy' : ' player';
+    rowClass += c.isEnemy ? ' enemy' : (npc ? ' npc' : ' player');
     if (dead) rowClass += ' dead';
     if (surprised) rowClass += ' surprised';
     if (isActive) rowClass += ' active';
@@ -612,14 +530,9 @@ export function renderEncounter() {
     if (surprised) statusBadges += `<span class="enc-status muted">Неожиданность</span>`;
     if (unconscious) statusBadges += `<span class="enc-status danger">Без сознания</span>`;
     if (stable) statusBadges += `<span class="enc-status warning">Стабилизирован</span>`;
-    if (c.conditions) {
-      c.conditions.forEach((cond, i) => {
-        statusBadges += `<span class="enc-status warning enc-cond-badge">${escapeHtml(cond)} <button type="button" class="enc-cond-remove" data-remove-cond="${c.id}" data-cond-idx="${i}" title="Снять состояние" aria-label="Снять состояние">×</button></span>`;
-      });
-    }
 
     let deathSavesHtml = '';
-    if (unconscious && !c.isEnemy) {
+    if (unconscious && isPlayerCharacter(c)) {
       ensureDeathSaves(c);
       const canAdd = c.lastSaveRound !== enc.round;
       const btnStyle = canAdd ? '' : 'disabled style="opacity:0.4; cursor:not-allowed;"';
@@ -642,32 +555,28 @@ export function renderEncounter() {
       `;
     }
 
-    const sortedIdx = sorted.findIndex(x => x.id === c.id);
-    const upDisabled = sortedIdx <= 0;
-    const downDisabled = sortedIdx >= sorted.length - 1;
     const hpBase = typeof c.baseMaxHp === 'number' ? c.baseMaxHp : c.maxHp;
     const maxHpDelta = c.maxHp - hpBase;
     const maxHpDeltaHtml = maxHpDelta !== 0
       ? ` <span class="enc-hp-max-delta">макс. ${maxHpDelta > 0 ? '+' : ''}${maxHpDelta}</span>`
       : '';
 
+    const condChipsHtml = (Array.isArray(c.conditions) ? c.conditions : [])
+      .map((cond, i) => `<span class="enc-status warning enc-cond-badge">${escapeHtml(cond)} <button type="button" class="enc-cond-remove" data-remove-cond="${c.id}" data-cond-idx="${i}" title="Снять состояние" aria-label="Снять состояние">×</button></span>`)
+      .join('');
+
     const expandedPart = expanded ? `
       <div class="enc-extra-row">
-        <div class="enc-move-buttons">
-          <button class="small secondary" data-move-up="${c.id}" ${upDisabled ? 'disabled style="opacity:0.3; cursor:not-allowed;"' : ''}>▲</button>
-          <button class="small secondary" data-move-down="${c.id}" ${downDisabled ? 'disabled style="opacity:0.3; cursor:not-allowed;"' : ''}>▼</button>
-        </div>
         <div class="enc-expanded-content">
           <div class="enc-actions">
-            ${!incap ? `<button class="small danger" data-damage="${c.id}">Урон</button>
-                        <button class="small success-btn" data-heal="${c.id}">Исцеление</button>` : ''}
+            <button class="small secondary enc-reaction-btn${c.reaction ? ' spent' : ''}" data-reaction="${c.id}" title="Отметить потраченную реакцию">Реакция</button>
+            ${!incap ? `<button class="small ${c.concentration ? 'success-btn' : 'secondary'} enc-concentration-btn" data-concentration="${c.id}" title="Держит концентрацию">Концентрация</button>` : ''}
+            ${(unconscious || stable) && isPlayerCharacter(c) ? `<button class="small warn" data-stabilize="${c.id}">Стабилизирован</button>` : ''}
+            <span class="enc-cond-chips">${condChipsHtml}</span>
             <select class="enc-condition-select" data-cond="${c.id}" title="Состояние">
               <option value="">Состояние</option>
               ${CONDITIONS.map(cond => `<option value="${escapeAttr(cond)}">${escapeHtml(cond)}</option>`).join('')}
             </select>
-            <button class="small secondary enc-reaction-btn${c.reaction ? ' spent' : ''}" data-reaction="${c.id}" title="Отметить потраченную реакцию">Реакция</button>
-            ${!incap ? `<button class="small ${c.concentration ? 'success-btn' : 'secondary'} enc-concentration-btn" data-concentration="${c.id}" title="Держит концентрацию">Концентрация</button>` : ''}
-            ${(unconscious || stable) && !c.isEnemy ? `<button class="small warn" data-stabilize="${c.id}">Стабилизирован</button>` : ''}
             <button class="small secondary enc-remove-btn" data-remove="${c.id}" title="Удалить из боя" aria-label="Удалить из боя">🗑</button>
           </div>
           ${deathSavesHtml}
@@ -681,20 +590,27 @@ export function renderEncounter() {
     const passiveHtml = c.passivePerception
       ? `<span class="enc-passive" title="Пассивная мудрость (10 + Восприятие)">👁 ${c.passivePerception}</span>`
       : '';
+    const initiativeHtml = locked ? '' : `
+      <span class="enc-initiative-inline">
+        <input type="number" class="enc-init-input" data-init="${c.id}" value="${c.initiative || ''}" placeholder="Иниц." onclick="event.stopPropagation()">
+      </span>`;
 
     const row = document.createElement('div');
     row.className = rowClass;
+    row.dataset.combatantId = c.id;
+    if (!locked) row.setAttribute('draggable', 'true');
 
     row.innerHTML = `
       <div class="enc-main">
         <div class="enc-head" data-toggle="${c.id}" style="cursor: pointer;">
-          <span class="enc-initiative-inline">
-            <input type="number" class="enc-init-input" data-init="${c.id}" value="${c.initiative || ''}" placeholder="Иниц." onclick="event.stopPropagation()">
-          </span>
+          ${initiativeHtml}
           <span class="enc-name">${escapeHtml(c.name)}</span>
           <span class="enc-stats">
             <b class="enc-hp-clickable ${hpClass}${maxHpDelta !== 0 ? ' hp-max-modified' : ''}" data-hp-click="${c.id}">HP: ${c.hp}/${c.maxHp}${maxHpDeltaHtml}${thpHtml}</b>
-            <b class="enc-ac-clickable" data-ac-click="${c.id}">КД: ${c.ac}${c.shield ? ' <span class="enc-shield-icon" title="Щит надет">🛡</span>' : ''}</b>
+            <span class="enc-ac-wrap">
+              <b class="enc-ac-clickable" data-ac-click="${c.id}">КД: ${c.ac}</b>
+              <button type="button" class="enc-shield-toggle${c.shield ? ' shield-on' : ''}" data-shield-toggle="${c.id}" title="${c.shield ? 'Щит надет (+2 КД). Нажмите, чтобы снять' : 'Щит снят. Нажмите, чтобы надеть (+2 КД)'}" aria-pressed="${c.shield ? 'true' : 'false'}" aria-label="Щит">${SHIELD_SVG}</button>
+            </span>
             ${passiveHtml}
             ${lowHp ? '<span class="enc-bloodied">Окровавлен</span>' : ''}
           </span>
@@ -740,29 +656,86 @@ export function renderEncounter() {
     });
   });
 
+  container.querySelectorAll('[data-shield-toggle]').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const c = enc.combatants.find(x => x.id === el.dataset.shieldToggle);
+      if (!c) return;
+      if (c.shield) {
+        c.shield = false;
+        c.ac -= 2;
+        addHistory(`${c.name}: щит снят (КД ${c.ac})`);
+      } else {
+        c.shield = true;
+        c.ac += 2;
+        addHistory(`${c.name}: щит надет (КД ${c.ac})`);
+      }
+      persist();
+      renderEncounter();
+    });
+  });
+
   container.querySelectorAll('[data-init]').forEach(el => {
     el.addEventListener('change', () => {
       const c = enc.combatants.find(x => x.id === el.dataset.init);
       if (c) {
         c.initiative = parseInt(el.value, 10) || 0;
+        enc.manualOrder = false;
         persist();
         renderEncounter();
       }
     });
   });
 
-  container.querySelectorAll('[data-move-up]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      moveCombatant(el.dataset.moveUp, -1);
+  if (!locked) {
+    const rows = [...container.querySelectorAll('.encounter-row')];
+    let dragId = null;
+    const clearDragMarks = () => {
+      rows.forEach(r => r.classList.remove('drag-over-top', 'drag-over-bottom'));
+    };
+    rows.forEach(row => {
+      const rowId = row.dataset.combatantId;
+      row.addEventListener('dragstart', (e) => {
+        if (enc.positionsLocked) { e.preventDefault(); return; }
+        dragId = rowId;
+        row.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', rowId); } catch (_) {}
+        }
+      });
+      row.addEventListener('dragend', () => {
+        dragId = null;
+        row.classList.remove('dragging');
+        clearDragMarks();
+      });
+      row.addEventListener('dragover', (e) => {
+        if (enc.positionsLocked || !dragId || dragId === rowId) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = row.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        clearDragMarks();
+        row.classList.add(after ? 'drag-over-bottom' : 'drag-over-top');
+      });
+      row.addEventListener('dragleave', (e) => {
+        if (!row.contains(e.relatedTarget)) {
+          row.classList.remove('drag-over-top', 'drag-over-bottom');
+        }
+      });
+      row.addEventListener('drop', (e) => {
+        if (enc.positionsLocked || !dragId || dragId === rowId) return;
+        e.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        const sourceId = dragId;
+        dragId = null;
+        clearDragMarks();
+        row.classList.remove('dragging');
+        moveCombatantByDrop(sourceId, rowId, after);
+      });
     });
-  });
-  container.querySelectorAll('[data-move-down]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      moveCombatant(el.dataset.moveDown, 1);
-    });
-  });
+  }
 
   container.querySelectorAll('[data-reaction]').forEach(el => {
     el.addEventListener('click', (e) => {
@@ -851,20 +824,6 @@ export function renderEncounter() {
     });
   });
 
-  container.querySelectorAll('[data-damage]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openDamageModal(el.dataset.damage, 'damage');
-    });
-  });
-
-  container.querySelectorAll('[data-heal]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openDamageModal(el.dataset.heal, 'heal');
-    });
-  });
-
   container.querySelectorAll('[data-remove]').forEach(el => {
     el.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -872,7 +831,13 @@ export function renderEncounter() {
       if (!c) return;
       const ok = await showConfirm(`Удалить «${c.name}» из боя?`, 'Удалить', 'Отмена');
       if (!ok) return;
+      const sortedBefore = sortCombatants(enc.combatants);
+      const activeBefore = enc.active ? sortedBefore[enc.turnIndex] : null;
       enc.combatants = enc.combatants.filter(x => x.id !== el.dataset.remove);
+      if (activeBefore && enc.combatants.some(x => x.id === activeBefore.id)) {
+        const sortedAfter = sortCombatants(enc.combatants);
+        enc.turnIndex = Math.max(0, sortedAfter.findIndex(x => x.id === activeBefore.id));
+      }
       if (enc.turnIndex >= enc.combatants.length) enc.turnIndex = 0;
       persist();
       renderEncounter();
@@ -881,32 +846,29 @@ export function renderEncounter() {
 }
 
 /* ============================================================
-   ПЕРЕМЕЩЕНИЕ В СПИСКЕ
+   ПЕРЕМЕЩЕНИЕ В СПИСКЕ (DRAG-AND-DROP)
    ============================================================ */
 
-function moveCombatant(id, direction) {
+function moveCombatantByDrop(draggedId, targetId, insertAfter) {
   const enc = state.encounter;
+  if (enc.positionsLocked) return;
   const sorted = sortCombatants(enc.combatants);
-  const idx = sorted.findIndex(c => c.id === id);
-  if (idx === -1) return;
-  const newIdx = idx + direction;
-  if (newIdx < 0 || newIdx >= sorted.length) return;
+  const dragged = sorted.find(c => c.id === draggedId);
+  const target = sorted.find(c => c.id === targetId);
+  if (!dragged || !target || dragged.id === target.id) return;
 
-  const a = sorted[idx];
-  const b = sorted[newIdx];
-
-  const temp = a.orderIndex;
-  a.orderIndex = b.orderIndex;
-  b.orderIndex = temp;
-
-  if ((a.initiative || 0) !== (b.initiative || 0)) {
-    const arrA = enc.combatants.indexOf(a);
-    const arrB = enc.combatants.indexOf(b);
-    if (arrA !== -1 && arrB !== -1) {
-      [enc.combatants[arrA], enc.combatants[arrB]] = [enc.combatants[arrB], enc.combatants[arrA]];
-    }
+  const active = enc.active ? sorted[enc.turnIndex] : null;
+  const without = sorted.filter(c => c.id !== draggedId);
+  let targetIdx = without.findIndex(c => c.id === targetId);
+  if (targetIdx === -1) return;
+  if (insertAfter) targetIdx += 1;
+  without.splice(targetIdx, 0, dragged);
+  without.forEach((c, i) => { c.orderIndex = i + 1; });
+  enc.manualOrder = true;
+  if (enc.active && active) {
+    const newActiveIdx = without.findIndex(c => c.id === active.id);
+    enc.turnIndex = newActiveIdx >= 0 ? newActiveIdx : 0;
   }
-
   persist();
   renderEncounter();
 }
@@ -918,8 +880,6 @@ function moveCombatant(id, direction) {
 export function nextTurn() {
   const enc = state.encounter;
   if (!enc.combatants.length) return;
-
-  enc.combatants.forEach(c => { c.expanded = false; });
 
   const sorted = sortCombatants(enc.combatants);
 
@@ -946,9 +906,6 @@ export function nextTurn() {
       break;
     }
   }
-
-  const current = sorted[enc.turnIndex];
-  if (current) current.expanded = true;
 
   enc.combatants.forEach(c => {
     resetOldResources(c, enc.round);
@@ -1119,18 +1076,89 @@ export function confirmAddEnemy() {
 }
 
 /* ============================================================
+   ДОБАВЛЕНИЕ НИП
+   ============================================================ */
+
+export function openAddNpcModal() {
+  const modal = $('modal-add-npc');
+  if (!modal) return;
+  $('npc-name').value = 'Стражник';
+  $('npc-attitude').value = 'friendly';
+  $('npc-count').value = '1';
+  $('npc-hp').value = '11';
+  $('npc-ac').value = '12';
+  $('npc-init-bonus').value = '0';
+  $('npc-roll-d20').checked = true;
+  const errEl = $('npc-error');
+  if (errEl) errEl.textContent = '';
+  modal.style.display = 'flex';
+}
+
+export function confirmAddNpc() {
+  const errEl = $('npc-error');
+  if (errEl) errEl.textContent = '';
+
+  const name = $('npc-name').value.trim();
+  const attitude = $('npc-attitude').value === 'neutral' ? 'neutral' : 'friendly';
+  const count = parseInt($('npc-count').value, 10);
+  const hp = parseInt($('npc-hp').value, 10);
+  const ac = parseInt($('npc-ac').value, 10);
+  const initBonus = parseInt($('npc-init-bonus').value, 10) || 0;
+  const rollD20Checked = $('npc-roll-d20').checked;
+
+  if (!name) { if (errEl) errEl.textContent = 'Введите имя'; return; }
+  if (isNaN(count) || count < 1) { if (errEl) errEl.textContent = 'Количество должно быть ≥ 1'; return; }
+  if (isNaN(hp) || hp < 1) { if (errEl) errEl.textContent = 'HP должно быть ≥ 1'; return; }
+  if (isNaN(ac) || ac < 1) { if (errEl) errEl.textContent = 'КД должно быть ≥ 1'; return; }
+
+  const maxOrder = Math.max(0, ...state.encounter.combatants.map(c => c.orderIndex || 0));
+  let counter = maxOrder + 1;
+
+  for (let i = 1; i <= count; i++) {
+    const displayName = count > 1 ? `${name} ${i}` : name;
+    const initiative = rollD20Checked ? (rollD20() + initBonus) : 0;
+    state.encounter.combatants.push({
+      id: Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_n' + i,
+      refId: null,
+      name: displayName,
+      isEnemy: false,
+      isNpc: true,
+      npcAttitude: attitude,
+      initiative,
+      hp,
+      maxHp: hp,
+      baseMaxHp: hp,
+      tempHp: 0,
+      ac,
+      shield: false,
+      action: false,
+      bonus: false,
+      reaction: false,
+      concentration: false,
+      status: 'alive',
+      conditions: [],
+      expanded: false,
+      orderIndex: counter++,
+      usedRound: { action: 0, bonus: 0, reaction: 0 }
+    });
+  }
+
+  persist();
+  $('modal-add-npc').style.display = 'none';
+  renderEncounter();
+}
+
+/* ============================================================
    ЗАКОНЧИТЬ / ЛОГИ / СБРОС
    ============================================================ */
 
 export function finishEncounter() {
   const enc = state.encounter;
-  if (enc.finished) openLogsModal();
-  else {
-    enc.finished = true;
-    persist();
-    renderEncounter();
-    openLogsModal();
-  }
+  if (enc.finished) return;
+  enc.finished = true;
+  persist();
+  renderEncounter();
+  openLogsModal();
 }
 
 function openLogsModal() {
@@ -1141,23 +1169,24 @@ function openLogsModal() {
   const enc = state.encounter;
   ensureLogs();
 
-  const players = enc.combatants.filter(c => !c.isEnemy);
-  const rows = players.map(c => {
+  const sorted = sortCombatants(enc.combatants);
+  const rows = sorted.map(c => {
     const log = getLogEntry(c.id);
+    const cls = c.isEnemy ? 'enc-target-enemy' : (isNpc(c) ? 'enc-target-npc' : 'enc-target-player');
     return `<tr>
-      <td>${escapeHtml(c.name)}</td>
+      <td class="${cls}">${escapeHtml(c.name)}${isNpc(c) ? ' <span class="hint">(НИП)</span>' : ''}</td>
       <td>${log.damage}</td>
       <td>${log.heal}</td>
       <td>${log.kills}</td>
     </tr>`;
   }).join('');
 
-  content.innerHTML = players.length ? `
+  content.innerHTML = sorted.length ? `
     <table class="logs-table">
-      <thead><tr><th>Игрок</th><th>Нанесено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
+      <thead><tr><th>Участник</th><th>Нанесено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-  ` : '<div class="empty">Нет игроков в бою</div>';
+  ` : '<div class="empty">Нет участников в бою</div>';
 
   modal.style.display = 'flex';
 }
@@ -1195,7 +1224,7 @@ export async function resetEncounter() {
   state.encounter = {
     active: false, round: 1, turnIndex: 0,
     combatants: [], finished: false, logs: {}, history: [],
-    surpriseSide: null
+    surpriseSide: null, positionsLocked: false, manualOrder: false
   };
   persist();
   $('modal-logs').style.display = 'none';
@@ -1214,10 +1243,48 @@ export function initEncounterHandlers() {
   const btnEnemy = $('btn-add-enemy-enc');
   if (btnEnemy) btnEnemy.addEventListener('click', openAddEnemyModal);
 
+  const btnNpc = $('btn-add-npc-enc');
+  if (btnNpc) btnNpc.addEventListener('click', openAddNpcModal);
+
+  const btnOptions = $('btn-enc-options');
+  const optionsMenu = $('enc-options-menu');
+  if (btnOptions && optionsMenu) {
+    const closeOptions = () => {
+      if (!optionsMenu.hidden) {
+        optionsMenu.hidden = true;
+        btnOptions.setAttribute('aria-expanded', 'false');
+      }
+    };
+    btnOptions.addEventListener('click', (e) => {
+      e.stopPropagation();
+      optionsMenu.hidden = !optionsMenu.hidden;
+      btnOptions.setAttribute('aria-expanded', optionsMenu.hidden ? 'false' : 'true');
+    });
+    optionsMenu.addEventListener('click', (e) => {
+      if (e.target.closest('button')) closeOptions();
+    });
+    document.addEventListener('click', (e) => {
+      if (optionsMenu.hidden) return;
+      if (!e.target.closest('.enc-options')) closeOptions();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeOptions();
+    });
+  }
+
+  const btnLock = $('btn-enc-lock');
+  if (btnLock) btnLock.addEventListener('click', () => {
+    state.encounter.positionsLocked = !state.encounter.positionsLocked;
+    persist();
+    renderEncounter();
+  });
+
   const btnNext = $('btn-next-turn');
   if (btnNext) btnNext.addEventListener('click', () => {
     const enc = state.encounter;
-    if (!enc.active) {
+    if (enc.finished) {
+      openLogsModal();
+    } else if (!enc.active) {
       openStartBattleModal();
     } else {
       nextTurn();
@@ -1234,11 +1301,6 @@ export function initEncounterHandlers() {
     $('modal-encounter-history').style.display = 'none';
   });
 
-  const damageValueInput = $('damage-value');
-  if (damageValueInput) damageValueInput.addEventListener('input', updateDamagePreview);
-  const damageTargetsList = $('damage-targets-list');
-  if (damageTargetsList) damageTargetsList.addEventListener('change', updateDamagePreview);
-
   const btnConfirmPlayers = $('btn-confirm-add-players');
   if (btnConfirmPlayers) btnConfirmPlayers.addEventListener('click', confirmAddPlayers);
   const btnCancelPlayers = $('btn-cancel-add-players');
@@ -1253,11 +1315,11 @@ export function initEncounterHandlers() {
     $('modal-add-enemy').style.display = 'none';
   });
 
-  const btnConfirmDamage = $('btn-confirm-damage');
-  if (btnConfirmDamage) btnConfirmDamage.addEventListener('click', confirmDamage);
-  const btnCancelDamage = $('btn-cancel-damage');
-  if (btnCancelDamage) btnCancelDamage.addEventListener('click', () => {
-    $('modal-damage').style.display = 'none';
+  const btnConfirmNpc = $('btn-confirm-add-npc');
+  if (btnConfirmNpc) btnConfirmNpc.addEventListener('click', confirmAddNpc);
+  const btnCancelNpc = $('btn-cancel-add-npc');
+  if (btnCancelNpc) btnCancelNpc.addEventListener('click', () => {
+    $('modal-add-npc').style.display = 'none';
   });
 
   const btnResetFromLogs = $('btn-reset-from-logs');
