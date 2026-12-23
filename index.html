@@ -17,17 +17,33 @@
 </div>
 
 <div class="main-menu">
-  <button data-modal="date">Дата</button>
-  <button data-modal="missions">Миссии</button>
-  <button data-modal="travel">Путешествие</button>
-  <button data-modal="encounter">Энкаунтер</button>
-  <button data-modal="bank">Банк</button>
-  <button data-modal="warehouse">Склад</button>
-  <button data-modal="traders">Торговцы</button>
-  <button data-modal="business">Бизнес</button>
-  <button data-modal="stoila">Стойла</button>
-  <button data-modal="members">Состав</button>
-  <button data-modal="music">🎵 Музыка</button>
+  <div class="main-menu-section">
+    <div class="main-menu-section-title">Основное</div>
+    <div class="main-menu-row">
+      <button data-modal="date">Дата</button>
+      <button data-modal="travel">Путешествие</button>
+      <button data-modal="encounter">Энкаунтер</button>
+      <button data-modal="members">Состав</button>
+    </div>
+  </div>
+  <div class="main-menu-section">
+    <div class="main-menu-section-title">Вспомогательное</div>
+    <div class="main-menu-row" id="main-menu-aux">
+      <button data-modal="generators">Генераторы</button>
+      <button data-modal="missions">Миссии</button>
+      <button data-modal="bank">Банк</button>
+      <button data-modal="warehouse">Склад</button>
+      <button data-modal="traders">Торговцы</button>
+      <button data-modal="business">Бизнес</button>
+      <button data-modal="stoila">Стойла</button>
+    </div>
+  </div>
+  <div class="main-menu-section">
+    <div class="main-menu-section-title">Музыка</div>
+    <div class="main-menu-row">
+      <button data-modal="music">Музыка</button>
+    </div>
+  </div>
 </div>
 
 <!-- ================= ЭНКАУНТЕР ================= -->
@@ -727,6 +743,15 @@
   <div class="modal">
     <button class="modal-close" data-close>×</button>
     <h2>Бизнес</h2>
+    <div class="empty">Раздел в разработке 🛠️</div>
+  </div>
+</div>
+
+<!-- ================= ГЕНЕРАТОРЫ ================= -->
+<div class="modal-overlay" id="modal-generators" style="display:none;">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Генераторы</h2>
     <div class="empty">Раздел в разработке 🛠️</div>
   </div>
 </div>

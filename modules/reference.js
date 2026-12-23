@@ -72,7 +72,8 @@ const activeTile = {
   backgrounds: null,
   feats: null,
   conditions: null,
-  diseases: null
+  diseases: null,
+  equipment: null
 };
 // Выбранный подкласс для каждого класса: { [classId]: index | undefined }
 let classSubclass = {};
@@ -572,8 +573,12 @@ function renderTab(id) {
   } else if (id === 'trinkets') {
     refContent.innerHTML = renderTrinkets();
   } else if (id === 'equipment') {
-    refContent.innerHTML = renderEquipmentScreen();
-    updateRefItemsList();
+    if (activeTile.equipment) {
+      refContent.innerHTML = renderEquipmentDetail(activeTile.equipment);
+    } else {
+      refContent.innerHTML = renderEquipmentScreen();
+      updateRefItemsList();
+    }
   } else if (id === 'classes') {
     refContent.innerHTML = renderClassesScreen();
   } else if (id === 'species') {
@@ -977,22 +982,12 @@ function renderClassesScreen() {
     <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
 }
 
-function renderClassFeatureBlock(feature, headingTag = 'h5') {
-  const levelPart = feature.level > 0 ? `Уровень ${feature.level}: ` : '';
-  const name = feature.name ? `${levelPart}${escapeHtml(feature.name)}` : 'Умение';
-  const en = feature.nameEn ? ` <span class="ref-item-en">${escapeHtml(feature.nameEn)}</span>` : '';
-  return `<div class="class-feature-block"><${headingTag}>${name}${en}</${headingTag}>${feature.html || ''}</div>`;
-}
-
-function renderClassFeatureDetails(feature, subclassName = '') {
-  const levelPart = feature.level > 0 ? `Уровень ${feature.level}: ` : '';
-  const name = feature.name ? `${levelPart}${escapeHtml(feature.name)}` : 'Умение';
+function renderClassFeatureBlock(feature, headingTag = 'h5', subclassName = '') {
+  const levelPart = feature.level > 0 ? `<span class="class-feature-level">Уровень ${feature.level}:</span> ` : '';
+  const name = feature.name ? `<span class="class-feature-name">${escapeHtml(feature.name)}</span>` : '<span class="class-feature-name">Умение</span>';
   const en = feature.nameEn ? ` <span class="ref-item-en">${escapeHtml(feature.nameEn)}</span>` : '';
   const mark = subclassName ? ` <span class="class-subclass-mark">${escapeHtml(subclassName)}</span>` : '';
-  return `<details class="ref-details class-feature-details">
-    <summary>${name}${en}${mark}</summary>
-    <div class="ref-details-body">${feature.html || ''}</div>
-  </details>`;
+  return `<div class="class-feature-block"><${headingTag}>${levelPart}${name}${en}${mark}</${headingTag}>${feature.html || ''}</div>`;
 }
 
 function getClassDisplayFeatures(cls, subclass) {
@@ -1048,7 +1043,7 @@ function renderClassDetail(cls) {
   const features = getClassDisplayFeatures(cls, subclass);
   if (features.length) {
     parts.push(`<details class="ref-details" open><summary>Классовые умения</summary>
-      <div class="ref-details-body class-features-list">${features.map(f => renderClassFeatureDetails(f, f.subclassName || '')).join('')}</div></details>`);
+      <div class="ref-details-body class-features-list">${features.map(f => renderClassFeatureBlock(f, 'h5', f.subclassName || '')).join('')}</div></details>`);
   }
   if ((cls.subclasses || []).length) {
     parts.push(`<h4 class="ref-section-title">Подклассы</h4>`);
@@ -1155,26 +1150,20 @@ function equipmentStat(item, label) {
   return found ? found.value : '';
 }
 
-function renderEquipmentItem(item) {
-  const price = equipmentStat(item, 'Стоимость');
-  const subParts = [item.typeLine, price].filter(Boolean);
+function renderEquipmentDetail(id) {
+  const item = EQUIPMENT.find(eq => eq.id === id);
+  if (!item) return renderEquipmentScreen();
   const stats = item.stats || [];
-  return `
-    <div class="ref-item">
-      <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}</span>
-        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
-        ${price ? `<span class="ref-item-badge">${escapeHtml(price)}</span>` : ''}
-      </button>
-      <div class="ref-item-body" hidden>
-        <div class="ref-meta">
-          <span><b>Источник:</b> ${escapeHtml(item.source || '—')}</span>
-        </div>
-        ${item.typeLine ? `<div class="ref-item-type-line">${escapeHtml(item.typeLine)}</div>` : ''}
-        ${stats.length ? `<ul class="ref-bg-props equipment-stats">${stats.map(s => `<li><b>${escapeHtml(s.label)}:</b> ${escapeHtml(s.value || '—')}</li>`).join('')}</ul>` : ''}
-        ${(item.features || []).map(f => f.html || '').join('')}
-        ${item.descriptionHtml || ''}
+  return `${renderBackButton()}
+    <div class="ref-detail-card ref-item-body">
+      <h3 class="ref-detail-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}</h3>
+      <div class="ref-meta">
+        <span><b>Источник:</b> ${escapeHtml(item.source || '—')}</span>
       </div>
+      ${item.typeLine ? `<div class="ref-item-type-line">${escapeHtml(item.typeLine)}</div>` : ''}
+      ${stats.length ? `<ul class="ref-bg-props equipment-stats">${stats.map(s => `<li><b>${escapeHtml(s.label)}:</b> ${escapeHtml(s.value || '—')}</li>`).join('')}</ul>` : ''}
+      ${(item.features || []).map(f => f.html || '').join('')}
+      ${item.descriptionHtml || ''}
     </div>`;
 }
 
@@ -1188,9 +1177,9 @@ function renderEquipmentGrouped(items) {
   EQUIPMENT_GROUPS.forEach(group => {
     const list = byGroup.get(group.id);
     if (!list || !list.length) return;
-    parts.push(`<section class="ref-equipment-group">
+    parts.push(`<section class="ref-tile-section">
       <h4 class="ref-group-title">${escapeHtml(group.label)}</h4>
-      <div class="ref-group-items">${list.map(renderEquipmentItem).join('')}</div>
+      <div class="ref-tile-grid ref-tile-grid-4">${list.map(item => renderTileButton('equipment', item.id, item.name)).join('')}</div>
     </section>`);
   });
   return parts.join('');
@@ -1840,9 +1829,13 @@ function addMenuButton() {
     renderTab(currentTab); // всегда перерисовываем активную вкладку
   });
 
-  const menu = document.querySelector('.main-menu');
+  const menu = document.querySelector('#main-menu-aux') || document.querySelector('.main-menu');
   if (menu) {
-    menu.appendChild(btn);
+    if (menu.id === 'main-menu-aux') {
+      menu.insertBefore(btn, menu.firstChild);
+    } else {
+      menu.appendChild(btn);
+    }
   } else {
     // Резерв: если меню не найдено — плавающая кнопка в углу
     btn.style.cssText =

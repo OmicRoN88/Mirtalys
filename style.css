@@ -82,12 +82,34 @@ body {
 
 .main-menu {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
+  flex-direction: column;
+  gap: 0;
   padding: 24px 16px;
   max-width: 1000px;
   margin: 0 auto;
+}
+.main-menu-section {
+  padding: 14px 0;
+}
+.main-menu-section:first-child { padding-top: 0; }
+.main-menu-section:last-child { padding-bottom: 0; }
+.main-menu-section + .main-menu-section {
+  border-top: 1px solid var(--border);
+}
+.main-menu-section-title {
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+}
+.main-menu-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
 }
 .main-menu button {
   background: var(--panel);
@@ -2744,8 +2766,12 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
 .class-subclass h5 {
   margin: 8px 0 4px;
   font-size: 0.88rem;
-  color: var(--gold);
+  color: var(--text);
 }
+.class-feature-level { color: var(--gold); font-weight: 600; }
+.class-feature-name { color: #c0b2ff; font-weight: 600; }
+.ref-details-body .class-feature-block strong,
+.class-subclass-pool .ref-details-body strong { color: #c0b2ff; }
 .class-subclass {
   margin: 10px 0 14px;
   padding-left: 12px;
