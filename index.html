@@ -69,6 +69,7 @@
             <button id="btn-add-players-enc" class="success-btn small">Добавить игроков</button>
             <button id="btn-add-npc-enc" class="npc-btn small">Добавить НИП</button>
             <button id="btn-add-enemy-enc" class="danger small">Добавить врага</button>
+            <button id="btn-aoe-damage-enc" class="pink-btn small">АОЕ урон</button>
             <button id="btn-encounter-history" class="secondary small">История</button>
             <button id="btn-finish-enc" class="secondary small">Завершить</button>
           </div>
@@ -91,6 +92,23 @@
       <button id="btn-start-surprise-players" class="success-btn" style="width: 100%;">Неожиданный бой. Игроки</button>
       <button id="btn-start-surprise-enemies" class="danger" style="width: 100%;">Неожиданный бой. Враги</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-aoe-damage" style="display:none;">
+  <div class="modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>АОЕ урон</h2>
+    <div id="aoe-targets-grid" class="aoe-grid"></div>
+    <div class="field" style="margin-bottom: 12px;">
+      <label for="aoe-damage-value">Значение урона</label>
+      <input type="number" id="aoe-damage-value" min="1" step="1" placeholder="Введите урон">
+    </div>
+    <div class="actions">
+      <button id="btn-confirm-aoe" class="pink-btn">Подтвердить</button>
+      <button id="btn-cancel-aoe" class="secondary">Отменить</button>
+    </div>
+    <div class="error" id="aoe-error"></div>
   </div>
 </div>
 

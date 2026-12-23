@@ -282,6 +282,8 @@ button.warn { background: #b06a20; }
 button.warn:hover { background: #d08030; }
 button.npc-btn { background: #4a90b8; }
 button.npc-btn:hover { background: #5aa9d4; }
+button.pink-btn { background: #c0569b; }
+button.pink-btn:hover { background: #d66ab0; }
 
 /* ============================================================
    ОШИБКИ И ПОДСКАЗКИ
@@ -858,6 +860,7 @@ button.npc-btn:hover { background: #5aa9d4; }
 }
 .enc-options-menu[hidden] { display: none; }
 .enc-options-menu button { width: 100%; }
+#modal-encounter .modal { max-width: 980px; }
 .encounter-list { display: flex; flex-direction: column; gap: 8px; }
 
 .encounter-row {
@@ -900,8 +903,8 @@ button.npc-btn:hover { background: #5aa9d4; }
 .enc-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  align-items: baseline;
+  gap: 10px;
+  align-items: center;
   margin-bottom: 4px;
 }
 
@@ -1147,9 +1150,11 @@ button.npc-btn:hover { background: #5aa9d4; }
   display: flex;
   gap: 6px;
   flex-wrap: nowrap;
-  margin-top: 8px;
+  margin-top: 0;
+  margin-left: auto;
   align-items: center;
   overflow-x: auto;
+  max-width: 100%;
 }
 .enc-actions button { white-space: nowrap; }
 .enc-cond-chips {
@@ -1161,6 +1166,13 @@ button.npc-btn:hover { background: #5aa9d4; }
 .enc-reaction-btn.spent {
   opacity: 0.55;
   text-decoration: line-through;
+}
+.enc-concentration-btn.active {
+  background: #2f6fb5;
+  color: #fff;
+}
+.enc-concentration-btn.active:hover {
+  background: #3b82d0;
 }
 .enc-remove-btn {
   margin-left: auto;
@@ -1382,6 +1394,71 @@ button.npc-btn:hover { background: #5aa9d4; }
   color: var(--text-dim);
   white-space: nowrap;
 }
+
+/* ---------- Логи боя: команды ---------- */
+
+.logs-team + .logs-team { margin-top: 18px; }
+.logs-team-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.logs-team-title.players { color: var(--success); }
+.logs-team-title.enemies { color: var(--error); }
+
+/* ---------- АОЕ урон ---------- */
+
+.aoe-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-top: 14px;
+}
+.aoe-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  background: var(--panel-2);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  position: relative;
+  z-index: 1;
+}
+.aoe-tile:hover { background: #2e2e44; border-color: var(--accent); }
+.aoe-tile.player { border-left: 4px solid var(--success); }
+.aoe-tile.enemy { border-left: 4px solid var(--error); }
+.aoe-tile.npc { border-left: 4px solid #7dd3fc; }
+.aoe-tile-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.aoe-tile.player .aoe-tile-name { color: var(--success); }
+.aoe-tile.enemy .aoe-tile-name { color: var(--error); }
+.aoe-tile.npc .aoe-tile-name { color: #7dd3fc; }
+.aoe-tile-hp {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.aoe-tile.selected {
+  transform: translateY(-12px) scale(1.04);
+  z-index: 3;
+  background: rgba(192, 86, 155, 0.28);
+  border-color: #ec4899;
+  box-shadow: 0 10px 20px rgba(236, 72, 153, 0.35);
+  color: #fff;
+}
+.aoe-tile.selected:hover { background: rgba(192, 86, 155, 0.4); border-color: #f472b6; }
 
 
 /* ============================================================

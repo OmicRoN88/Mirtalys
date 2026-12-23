@@ -512,7 +512,6 @@ export function renderEncounter() {
     const unconscious = isUnconscious(c);
     const stable = isStable(c);
     const surprised = isSurprised(c);
-    const expanded = c.expanded === true;
     const hpClass = getHpColorClass(c);
     const lowHp = c.hp > 0 && c.hp <= c.maxHp * 0.5;
     const incap = isIncapacitated(c);
@@ -523,7 +522,6 @@ export function renderEncounter() {
     if (dead) rowClass += ' dead';
     if (surprised) rowClass += ' surprised';
     if (isActive) rowClass += ' active';
-    if (!expanded) rowClass += ' collapsed';
 
     let statusBadges = '';
     if (dead) statusBadges += `<span class="enc-status danger">Мертв</span>`;
@@ -565,28 +563,7 @@ export function renderEncounter() {
       .map((cond, i) => `<span class="enc-status warning enc-cond-badge">${escapeHtml(cond)} <button type="button" class="enc-cond-remove" data-remove-cond="${c.id}" data-cond-idx="${i}" title="Снять состояние" aria-label="Снять состояние">×</button></span>`)
       .join('');
 
-    const expandedPart = expanded ? `
-      <div class="enc-extra-row">
-        <div class="enc-expanded-content">
-          <div class="enc-actions">
-            <button class="small secondary enc-reaction-btn${c.reaction ? ' spent' : ''}" data-reaction="${c.id}" title="Отметить потраченную реакцию">Реакция</button>
-            ${!incap ? `<button class="small ${c.concentration ? 'success-btn' : 'secondary'} enc-concentration-btn" data-concentration="${c.id}" title="Держит концентрацию">Концентрация</button>` : ''}
-            ${(unconscious || stable) && isPlayerCharacter(c) ? `<button class="small warn" data-stabilize="${c.id}">Стабилизирован</button>` : ''}
-            <span class="enc-cond-chips">${condChipsHtml}</span>
-            <select class="enc-condition-select" data-cond="${c.id}" title="Состояние">
-              <option value="">Состояние</option>
-              ${CONDITIONS.map(cond => `<option value="${escapeAttr(cond)}">${escapeHtml(cond)}</option>`).join('')}
-            </select>
-            <button class="small secondary enc-remove-btn" data-remove="${c.id}" title="Удалить из боя" aria-label="Удалить из боя">🗑</button>
-          </div>
-          ${deathSavesHtml}
-        </div>
-      </div>
-    ` : '';
-
     const thpHtml = c.tempHp > 0 ? `; <span style="color: var(--accent);">THP: ${c.tempHp}</span>` : '';
-    const concentrationBadge = c.concentration ? `<span class="enc-concentration-badge" title="Концентрация">Концентрация</span>` : '';
-    const reactionBadge = c.reaction ? `<span class="enc-reaction-badge" title="Реакция потрачена">реакция</span>` : '';
     const passiveHtml = c.passivePerception
       ? `<span class="enc-passive" title="Пассивная мудрость (10 + Восприятие)">👁 ${c.passivePerception}</span>`
       : '';
@@ -602,7 +579,7 @@ export function renderEncounter() {
 
     row.innerHTML = `
       <div class="enc-main">
-        <div class="enc-head" data-toggle="${c.id}" style="cursor: pointer;">
+        <div class="enc-head">
           ${initiativeHtml}
           <span class="enc-name">${escapeHtml(c.name)}</span>
           <span class="enc-stats">
@@ -614,29 +591,26 @@ export function renderEncounter() {
             ${passiveHtml}
             ${lowHp ? '<span class="enc-bloodied">Окровавлен</span>' : ''}
           </span>
-          ${concentrationBadge}
-          ${reactionBadge}
-          <span class="enc-arrow">${expanded ? '▲' : '▼'}</span>
+          <div class="enc-actions">
+            <button class="small secondary enc-reaction-btn${c.reaction ? ' spent' : ''}" data-reaction="${c.id}" title="Отметить потраченную реакцию">Реакция</button>
+            ${!incap ? `<button class="small ${c.concentration ? 'active' : 'secondary'} enc-concentration-btn" data-concentration="${c.id}" title="Держит концентрацию" aria-pressed="${c.concentration ? 'true' : 'false'}">Концентрация</button>` : ''}
+            ${(unconscious || stable) && isPlayerCharacter(c) ? `<button class="small warn" data-stabilize="${c.id}">Стабилизирован</button>` : ''}
+            <span class="enc-cond-chips">${condChipsHtml}</span>
+            <select class="enc-condition-select" data-cond="${c.id}" title="Состояние">
+              <option value="">Состояние</option>
+              ${CONDITIONS.map(cond => `<option value="${escapeAttr(cond)}">${escapeHtml(cond)}</option>`).join('')}
+            </select>
+            <button class="small secondary enc-remove-btn" data-remove="${c.id}" title="Удалить из боя" aria-label="Удалить из боя">🗑</button>
+          </div>
         </div>
         ${statusBadges ? `<div class="enc-statuses">${statusBadges}</div>` : ''}
-        ${expandedPart}
+        ${deathSavesHtml}
       </div>
     `;
     container.appendChild(row);
   });
 
   // ---------- Обработчики ----------
-
-  container.querySelectorAll('[data-toggle]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      if (e.target.closest('button, input, select')) return;
-      const c = enc.combatants.find(x => x.id === el.dataset.toggle);
-      if (!c) return;
-      c.expanded = !c.expanded;
-      persist();
-      renderEncounter();
-    });
-  });
 
   container.querySelectorAll('[data-hp-click]').forEach(el => {
     el.addEventListener('click', (e) => {
@@ -1149,6 +1123,84 @@ export function confirmAddNpc() {
 }
 
 /* ============================================================
+   АОЕ УРОН
+   ============================================================ */
+
+let aoeSelectedIds = [];
+
+function renderAoETargets() {
+  const grid = $('aoe-targets-grid');
+  if (!grid) return;
+  const sorted = sortCombatants(state.encounter.combatants);
+  if (!sorted.length) {
+    grid.innerHTML = '<div class="empty">Нет участников боя</div>';
+    return;
+  }
+  grid.innerHTML = sorted.map(c => {
+    const selected = aoeSelectedIds.includes(c.id);
+    const team = c.isEnemy ? 'enemy' : (isNpc(c) ? 'npc' : 'player');
+    return `<button type="button" class="aoe-tile ${team}${selected ? ' selected' : ''}" data-aoe-target="${escapeAttr(c.id)}" aria-pressed="${selected ? 'true' : 'false'}">
+      <span class="aoe-tile-name">${escapeHtml(c.name)}</span>
+      <span class="aoe-tile-hp">HP ${c.hp}/${c.maxHp}</span>
+    </button>`;
+  }).join('');
+}
+
+export function openAoEDamageModal() {
+  const modal = $('modal-aoe-damage');
+  if (!modal) return;
+  aoeSelectedIds = [];
+  const input = $('aoe-damage-value');
+  if (input) input.value = '';
+  const errEl = $('aoe-error');
+  if (errEl) errEl.textContent = '';
+  renderAoETargets();
+  modal.style.display = 'flex';
+}
+
+function cancelAoEDamage() {
+  aoeSelectedIds = [];
+  const input = $('aoe-damage-value');
+  if (input) input.value = '';
+  const errEl = $('aoe-error');
+  if (errEl) errEl.textContent = '';
+  renderAoETargets();
+}
+
+function confirmAoEDamage() {
+  const errEl = $('aoe-error');
+  if (errEl) errEl.textContent = '';
+  const input = $('aoe-damage-value');
+  const val = input ? parseInt(input.value, 10) : NaN;
+  if (isNaN(val) || val <= 0) {
+    if (errEl) errEl.textContent = 'Введите значение больше 0';
+    return;
+  }
+  if (!aoeSelectedIds.length) {
+    if (errEl) errEl.textContent = 'Выберите хотя бы одну цель';
+    return;
+  }
+  const enc = state.encounter;
+  const targets = aoeSelectedIds
+    .map(id => enc.combatants.find(c => c.id === id))
+    .filter(Boolean);
+  if (!targets.length) {
+    if (errEl) errEl.textContent = 'Выберите хотя бы одну цель';
+    return;
+  }
+  const source = getActiveCombatant();
+  const sourceLog = source ? getLogEntry(source.id) : null;
+  targets.forEach(t => applyDamage(t, val, sourceLog));
+  const names = targets.map(t => t.name).join(', ');
+  if (source) addHistory(`${source.name} наносит ${val} урона (АОЕ): ${names}`);
+  else addHistory(`${names}: урон ${val} (АОЕ)`);
+  persist();
+  $('modal-aoe-damage').style.display = 'none';
+  aoeSelectedIds = [];
+  renderEncounter();
+}
+
+/* ============================================================
    ЗАКОНЧИТЬ / ЛОГИ / СБРОС
    ============================================================ */
 
@@ -1170,23 +1222,35 @@ function openLogsModal() {
   ensureLogs();
 
   const sorted = sortCombatants(enc.combatants);
-  const rows = sorted.map(c => {
-    const log = getLogEntry(c.id);
-    const cls = c.isEnemy ? 'enc-target-enemy' : (isNpc(c) ? 'enc-target-npc' : 'enc-target-player');
-    return `<tr>
-      <td class="${cls}">${escapeHtml(c.name)}${isNpc(c) ? ' <span class="hint">(НИП)</span>' : ''}</td>
-      <td>${log.damage}</td>
-      <td>${log.heal}</td>
-      <td>${log.kills}</td>
-    </tr>`;
-  }).join('');
+  const players = sorted.filter(c => !c.isEnemy);
+  const enemies = sorted.filter(c => c.isEnemy);
 
-  content.innerHTML = sorted.length ? `
-    <table class="logs-table">
-      <thead><tr><th>Участник</th><th>Нанесено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  ` : '<div class="empty">Нет участников в бою</div>';
+  const renderTeam = (title, list, teamClass) => {
+    const rows = list.map(c => {
+      const log = getLogEntry(c.id);
+      const cls = c.isEnemy ? 'enc-target-enemy' : (isNpc(c) ? 'enc-target-npc' : 'enc-target-player');
+      return `<tr>
+        <td class="${cls}">${escapeHtml(c.name)}${isNpc(c) ? ' <span class="hint">(НИП)</span>' : ''}</td>
+        <td>${log.damage}</td>
+        <td>${log.heal}</td>
+        <td>${log.kills}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="logs-team">
+        <div class="logs-team-title ${teamClass}">${title}</div>
+        ${list.length ? `
+          <table class="logs-table">
+            <thead><tr><th>Участник</th><th>Нанесено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        ` : `<div class="empty">Нет ${teamClass === 'enemies' ? 'врагов' : 'игроков'} в бою</div>`}
+      </div>`;
+  };
+
+  content.innerHTML = sorted.length
+    ? renderTeam('Игроки', players, 'players') + renderTeam('Враги', enemies, 'enemies')
+    : '<div class="empty">Нет участников в бою</div>';
 
   modal.style.display = 'flex';
 }
@@ -1245,6 +1309,27 @@ export function initEncounterHandlers() {
 
   const btnNpc = $('btn-add-npc-enc');
   if (btnNpc) btnNpc.addEventListener('click', openAddNpcModal);
+
+  const btnAoe = $('btn-aoe-damage-enc');
+  if (btnAoe) btnAoe.addEventListener('click', openAoEDamageModal);
+  const aoeGrid = $('aoe-targets-grid');
+  if (aoeGrid) {
+    aoeGrid.addEventListener('click', (e) => {
+      const tile = e.target.closest('[data-aoe-target]');
+      if (!tile) return;
+      const id = tile.dataset.aoeTarget;
+      if (aoeSelectedIds.includes(id)) {
+        aoeSelectedIds = aoeSelectedIds.filter(x => x !== id);
+      } else {
+        aoeSelectedIds.push(id);
+      }
+      renderAoETargets();
+    });
+  }
+  const btnConfirmAoe = $('btn-confirm-aoe');
+  if (btnConfirmAoe) btnConfirmAoe.addEventListener('click', confirmAoEDamage);
+  const btnCancelAoe = $('btn-cancel-aoe');
+  if (btnCancelAoe) btnCancelAoe.addEventListener('click', cancelAoEDamage);
 
   const btnOptions = $('btn-enc-options');
   const optionsMenu = $('enc-options-menu');
