@@ -946,14 +946,15 @@ function filterBestiary() {
 function renderBestiaryItem(monster) {
   const sizeLabel = bestiarySizeLabel(monster.size);
   const typeLabel = bestiaryTypeLabel(monster.type);
-  const subParts = [typeLabel, sizeLabel, `ОП ${monster.cr}`];
+  const crDisplay = monster.cr || '—';
+  const subParts = [typeLabel, sizeLabel, `ОП ${crDisplay}`];
   if (monster.unique) subParts.push('именной НИП');
   return `
     <div class="ref-item ref-item-bestiary">
       <button type="button" class="ref-item-head ref-list-head">
         <span class="ref-item-title">${escapeHtml(monster.name)}${monster.nameEn ? ` <span class="ref-item-en">${escapeHtml(monster.nameEn)}</span>` : ''} <span class="ref-edition-badge" title="Редакция ${escapeAttr(monster.edition)}">${escapeHtml(monster.edition)}</span></span>
         <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
-        <span class="ref-item-badge">ОП ${escapeHtml(monster.cr)}</span>
+        <span class="ref-item-badge">ОП ${escapeHtml(crDisplay)}</span>
       </button>
       <div class="ref-item-body" hidden data-bestiary-body="${escapeAttr(monster.id)}"></div>
     </div>`;
@@ -981,6 +982,8 @@ function renderBestiaryBody(monster) {
     const hpFormula = st.hpFormula ? ` (${st.hpFormula})` : '';
     const ini = st.initiative ? ` · Инициатива ${st.initiative}${st.initiativePassive != null ? ` (${st.initiativePassive})` : ''}` : '';
     props.push(`<li><b>Хиты:</b> ${escapeHtml(String(st.hp) + hpFormula + ini)}</li>`);
+  } else if (st.hpText) {
+    props.push(`<li><b>Хиты:</b> ${escapeHtml(st.hpText)}</li>`);
   } else if (st.initiative) {
     props.push(`<li><b>Инициатива:</b> ${escapeHtml(st.initiative)}${st.initiativePassive != null ? ` (${escapeHtml(String(st.initiativePassive))})` : ''}</li>`);
   }
