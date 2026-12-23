@@ -11,6 +11,10 @@ import {
 } from './reference-data.js';
 import { FEATS, FEAT_CATEGORIES } from './feats-data.js';
 import { BACKGROUNDS } from './backgrounds-data.js';
+import { CLASSES } from './classes-data.js';
+import { SPECIES } from './species-data.js';
+import { EQUIPMENT, EQUIPMENT_GROUPS } from './equipment-data.js';
+import { SPELLCIRCLES_HTML } from './spellcircles-data.js';
 import {
   SPELLS, SPELL_SCHOOLS, SPELL_CLASSES, SPELL_LEVEL_LABELS,
   SPELL_CAST_TIMES, SPELL_SAVE_THROWS, SPELL_AREAS
@@ -25,17 +29,17 @@ import { SRD_ATTRIBUTION } from './dnd-sources.js';
 const TABS = [
   { id: 'spells',      name: 'Заклинания' },
   { id: 'items',       name: 'Магические предметы' },
-  { id: 'equipment',   name: 'Снаряжение', soon: true },
+  { id: 'equipment',   name: 'Снаряжение' },
   { id: 'trinkets',    name: 'Безделушки' },
   { id: 'bestiary',    name: 'Бестиарий' },
-  { id: 'classes',     name: 'Классы', soon: true },
-  { id: 'species',     name: 'Виды', soon: true },
+  { id: 'classes',     name: 'Классы' },
+  { id: 'species',     name: 'Виды' },
   { id: 'feats',       name: 'Черты' },
   { id: 'backgrounds', name: 'Предыстории' },
   { id: 'conditions',  name: 'Состояния' },
   { id: 'diseases',    name: 'Болезни' },
   { id: 'mechanics',   name: 'Игровые механики', soon: true },
-  { id: 'spellcircles', name: 'Круг. закл.', soon: true },
+  { id: 'spellcircles', name: 'Круг. закл.' },
   { id: 'chase',       name: 'Погоня' },
   { id: 'wild',        name: 'Дикая магия' },
   { id: 'crits',       name: 'Крит. провалы' }
@@ -97,7 +101,10 @@ const listFilters = {
   bestiary: {
     query: '', edition: [], size: [], type: [], cr: [], habitat: [], treasure: [],
     unique: [], languages: [], speed: []
-  }
+  },
+  classes: { query: '' },
+  species: { query: '' },
+  equipment: { query: '', group: [] }
 };
 
 function createEmptyChaseSide(conMod = 0) {
@@ -477,6 +484,17 @@ function renderTab(id) {
     updateRefItemsList();
   } else if (id === 'trinkets') {
     refContent.innerHTML = renderTrinkets();
+  } else if (id === 'equipment') {
+    refContent.innerHTML = renderEquipmentScreen();
+    updateRefItemsList();
+  } else if (id === 'classes') {
+    refContent.innerHTML = renderClassesScreen();
+    updateRefItemsList();
+  } else if (id === 'species') {
+    refContent.innerHTML = renderSpeciesScreen();
+    updateRefItemsList();
+  } else if (id === 'spellcircles') {
+    refContent.innerHTML = renderSpellcircles();
   } else if (id === 'bestiary') {
     if (!bestiaryModule) {
       refContent.innerHTML = '<div class="ref-soon">Загрузка бестиария…</div>';
@@ -821,6 +839,226 @@ function renderBackgroundItem(bg) {
         ${bg.html || ''}
       </div>
     </div>`;
+}
+
+/* ---------- Классы ---------- */
+
+function renderClassesScreen() {
+  const filters = listFilters.classes;
+  return `
+    <div class="ref-filters ref-filters-single">
+      <div class="field ref-search-field">
+        <label for="ref-classes-search">Поиск по названию</label>
+        <input type="text" id="ref-classes-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
+      </div>
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterClasses() {
+  const query = listFilters.classes.query.trim().toLowerCase();
+  if (!query) return CLASSES;
+  return CLASSES.filter(cls => {
+    const haystack = `${cls.name || ''} ${cls.nameEn || ''}`.toLowerCase();
+    return haystack.includes(query);
+  });
+}
+
+function renderClassFeatureBlock(feature, headingTag = 'h5') {
+  const levelPart = feature.level > 0 ? `Уровень ${feature.level}: ` : '';
+  const name = feature.name ? `${levelPart}${escapeHtml(feature.name)}` : 'Умение';
+  const en = feature.nameEn ? ` <span class="ref-item-en">${escapeHtml(feature.nameEn)}</span>` : '';
+  return `<div class="class-feature-block"><${headingTag}>${name}${en}</${headingTag}>${feature.html || ''}</div>`;
+}
+
+function renderClassBody(cls) {
+  const parts = [];
+  if (cls.descriptionHtml) parts.push(`<div class="class-description">${cls.descriptionHtml}</div>`);
+  const traits = cls.coreTraits || [];
+  if (traits.length) {
+    parts.push(`<h4>${escapeHtml(cls.coreTraitsTitle || 'Ключевые атрибуты')}</h4>
+      <ul class="ref-bg-props class-traits-list">${traits.map(tr => `<li><b>${escapeHtml(tr.label)}:</b> ${escapeHtml(tr.value)}</li>`).join('')}</ul>`);
+  }
+  if (cls.becoming && (cls.becoming.title || (cls.becoming.sections || []).length)) {
+    const sections = (cls.becoming.sections || []).map(sec =>
+      `<p class="class-becoming-subtitle"><strong>${escapeHtml(sec.title)}</strong></p>${sec.html || ''}`
+    ).join('');
+    parts.push(`<div class="class-becoming"><h4>${escapeHtml(cls.becoming.title || '')}</h4>${sections}</div>`);
+  }
+  if (cls.tableHtml) {
+    parts.push(`<h4>Умения ${escapeHtml(cls.name || 'класса')}</h4><div class="class-table-wrap">${cls.tableHtml}</div>`);
+  }
+  if ((cls.features || []).length) {
+    parts.push(`<h4>Классовые умения</h4>${cls.features.map(f => renderClassFeatureBlock(f)).join('')}`);
+  }
+  if ((cls.subclasses || []).length) {
+    parts.push(`<h4>Подклассы</h4>${cls.subclasses.map(sub => `
+      <div class="class-subclass">
+        <h4>${escapeHtml(sub.name || '')}</h4>
+        ${sub.descriptionHtml || ''}
+        ${(sub.features || []).map(f => renderClassFeatureBlock(f, 'h5')).join('')}
+      </div>`).join('')}`);
+  }
+  return parts.join('');
+}
+
+function renderClassItem(cls) {
+  const subParts = [];
+  if (cls.primaryAbility) subParts.push(`Основная характеристика: ${cls.primaryAbility}`);
+  if (cls.hitDie) subParts.push(`Кость хитов: ${cls.hitDie}`);
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(cls.name)}${cls.nameEn ? ` <span class="ref-item-en">${escapeHtml(cls.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
+        <span class="ref-item-badge">${escapeHtml(cls.hitDie || 'Класс')}</span>
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(cls.source || '—')}</span>
+          ${cls.hitDie ? `<span><b>Кость хитов:</b> ${escapeHtml(cls.hitDie)}</span>` : ''}
+          ${cls.primaryAbility ? `<span><b>Основная характеристика:</b> ${escapeHtml(cls.primaryAbility)}</span>` : ''}
+        </div>
+        ${renderClassBody(cls)}
+      </div>
+    </div>`;
+}
+
+/* ---------- Виды ---------- */
+
+function renderSpeciesScreen() {
+  const filters = listFilters.species;
+  return `
+    <div class="ref-filters ref-filters-single">
+      <div class="field ref-search-field">
+        <label for="ref-species-search">Поиск по названию</label>
+        <input type="text" id="ref-species-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
+      </div>
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterSpecies() {
+  const query = listFilters.species.query.trim().toLowerCase();
+  if (!query) return SPECIES;
+  return SPECIES.filter(sp => {
+    const haystack = `${sp.name || ''} ${sp.nameEn || ''}`.toLowerCase();
+    return haystack.includes(query);
+  });
+}
+
+function renderSpeciesItem(sp) {
+  const subParts = [sp.creatureType, sp.size, sp.speed].filter(Boolean);
+  const params = sp.params || [];
+  const features = sp.features || [];
+  const variants = sp.variants || [];
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(sp.name)}${sp.nameEn ? ` <span class="ref-item-en">${escapeHtml(sp.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
+        <span class="ref-item-badge">${escapeHtml(sp.creatureType || 'Вид')}</span>
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(sp.source || '—')}</span>
+        </div>
+        ${params.length ? `<ul class="ref-bg-props species-params">${params.map(p => `<li><b>${escapeHtml(p.label)}:</b> ${escapeHtml(p.value)}</li>`).join('')}</ul>` : ''}
+        ${features.length ? `<div class="species-features">${features.map(f => f.html || '').join('')}</div>` : ''}
+        ${variants.length ? variants.map(v => `<div class="species-variant">
+          <h4>${escapeHtml(v.name || '')}</h4>
+          ${v.html || ''}
+          ${(v.features || []).map(f => f.html || '').join('')}
+        </div>`).join('') : ''}
+        ${sp.descriptionHtml ? `<div class="species-description">${sp.descriptionHtml}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+/* ---------- Снаряжение ---------- */
+
+function renderEquipmentScreen() {
+  const filters = listFilters.equipment;
+  return `
+    <div class="ref-filters ref-filters-equipment">
+      <div class="field ref-search-field">
+        <label for="ref-equipment-search">Поиск по названию</label>
+        <input type="text" id="ref-equipment-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
+      </div>
+      ${renderMultiSelect({ label: 'Категория', field: 'group', allLabel: 'Все категории', options: EQUIPMENT_GROUPS, selected: filters.group })}
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterEquipment() {
+  const filters = listFilters.equipment;
+  const query = filters.query.trim().toLowerCase();
+  return EQUIPMENT.filter(item => {
+    if (query) {
+      const haystack = `${item.name || ''} ${item.nameEn || ''}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    if (!hasAnySelected(filters.group, item.group)) return false;
+    return true;
+  });
+}
+
+function equipmentStat(item, label) {
+  const found = (item.stats || []).find(s => String(s.label).toLowerCase() === label.toLowerCase());
+  return found ? found.value : '';
+}
+
+function renderEquipmentItem(item) {
+  const price = equipmentStat(item, 'Стоимость');
+  const subParts = [item.typeLine, price].filter(Boolean);
+  const stats = item.stats || [];
+  return `
+    <div class="ref-item">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
+        ${price ? `<span class="ref-item-badge">${escapeHtml(price)}</span>` : ''}
+      </button>
+      <div class="ref-item-body" hidden>
+        <div class="ref-meta">
+          <span><b>Источник:</b> ${escapeHtml(item.source || '—')}</span>
+        </div>
+        ${item.typeLine ? `<div class="ref-item-type-line">${escapeHtml(item.typeLine)}</div>` : ''}
+        ${stats.length ? `<ul class="ref-bg-props equipment-stats">${stats.map(s => `<li><b>${escapeHtml(s.label)}:</b> ${escapeHtml(s.value || '—')}</li>`).join('')}</ul>` : ''}
+        ${(item.features || []).map(f => f.html || '').join('')}
+        ${item.descriptionHtml || ''}
+      </div>
+    </div>`;
+}
+
+function renderEquipmentGrouped(items) {
+  const byGroup = new Map();
+  items.forEach(item => {
+    if (!byGroup.has(item.group)) byGroup.set(item.group, []);
+    byGroup.get(item.group).push(item);
+  });
+  const parts = [];
+  EQUIPMENT_GROUPS.forEach(group => {
+    const list = byGroup.get(group.id);
+    if (!list || !list.length) return;
+    parts.push(`<section class="ref-equipment-group">
+      <h4 class="ref-group-title">${escapeHtml(group.label)}</h4>
+      <div class="ref-group-items">${list.map(renderEquipmentItem).join('')}</div>
+    </section>`);
+  });
+  return parts.join('');
+}
+
+/* ---------- Круг. закл. ---------- */
+
+function renderSpellcircles() {
+  return `<div class="ref-article">${SPELLCIRCLES_HTML}</div>`;
 }
 
 const SPELL_SCHOOL_LABELS = {};
@@ -1347,6 +1585,24 @@ function updateRefItemsList() {
     listEl.innerHTML = items.length
       ? items.map(renderBackgroundItem).join('')
       : '<div class="empty">Предыстории не найдены</div>';
+  } else if (currentTab === 'classes') {
+    const items = filterClasses();
+    if (countEl) countEl.textContent = `Найдено классов: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderClassItem).join('')
+      : '<div class="empty">Классы не найдены</div>';
+  } else if (currentTab === 'species') {
+    const items = filterSpecies();
+    if (countEl) countEl.textContent = `Найдено видов: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? items.map(renderSpeciesItem).join('')
+      : '<div class="empty">Виды не найдены</div>';
+  } else if (currentTab === 'equipment') {
+    const items = filterEquipment();
+    if (countEl) countEl.textContent = `Найдено предметов снаряжения: ${items.length}`;
+    listEl.innerHTML = items.length
+      ? renderEquipmentGrouped(items)
+      : '<div class="empty">Снаряжение не найдено</div>';
   } else if (currentTab === 'spells') {
     const items = sortSpellsList(filterSpells());
     if (countEl) countEl.textContent = `Найдено заклинаний: ${items.length}`;
