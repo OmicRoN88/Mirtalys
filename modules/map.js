@@ -10,16 +10,19 @@ import {
 
 const KM_PER_MILE = 1.609344;
 const DEFAULT_PACE = 'normal';
-const DEFAULT_HOURS_PER_DAY = 8;
+const HOURS_PER_DAY = 8;
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 4;
 
 let mapBound = false;
+let panState = null;
+let mapView = { scale: 1, tx: 0, ty: 0 };
+
 let routeState = {
   fromId: null,
   toId: null,
-  mode: 'straight',
-  control: null,
+  points: [],
   pace: DEFAULT_PACE,
-  hoursPerDay: DEFAULT_HOURS_PER_DAY,
   pickMode: false,
   activeRouteId: null
 };
@@ -45,11 +48,10 @@ function getPlace(id) {
   if (!base) return null;
   const overrides = state.mapPlaces && typeof state.mapPlaces === 'object' ? state.mapPlaces[id] : null;
   if (!overrides || typeof overrides !== 'object') return Object.assign({}, base);
-  const validType = MAP_PLACE_TYPES.some(t => t.id === overrides.type);
   const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
   return Object.assign({}, base, {
-    name: str(overrides.name).trim() || base.name,
-    type: validType ? overrides.type : base.type,
+    name: base.name,
+    type: base.type,
     description: str(overrides.description),
     population: str(overrides.population),
     ruler: str(overrides.ruler),
@@ -70,10 +72,6 @@ function populateSelect(select, options, value) {
   if (value != null && options.some(o => String(o.id) === String(value))) {
     select.value = String(value);
   }
-}
-
-function populateTypeSelect(select, value) {
-  populateSelect(select, MAP_PLACE_TYPES.map(t => ({ id: t.id, label: t.label })), value);
 }
 
 function populatePaceSelect(select, value) {
@@ -111,7 +109,7 @@ function renderMarkers() {
   }).join('');
 }
 
-function defaultControl() {
+function defaultPoint() {
   const from = getPlace(routeState.fromId);
   const to = getPlace(routeState.toId);
   if (!from || !to) return null;
@@ -133,33 +131,63 @@ function defaultControl() {
   };
 }
 
+function ensureRoutePoints() {
+  const from = getPlace(routeState.fromId);
+  const to = getPlace(routeState.toId);
+  if (!from || !to) return;
+  if (!Array.isArray(routeState.points)) routeState.points = [];
+  if (!routeState.points.length) {
+    const p = defaultPoint();
+    if (p) routeState.points = [p];
+  }
+}
+
+function getRouteVertices() {
+  const from = getPlace(routeState.fromId);
+  const to = getPlace(routeState.toId);
+  if (!from || !to) return null;
+  ensureRoutePoints();
+  const middle = (routeState.points || []).map(p => ({ x: p.x, y: p.y }));
+  return [{ x: from.x, y: from.y }, ...middle, { x: to.x, y: to.y }];
+}
+
 function renderRouteLayer() {
   const svg = $('map-route-layer');
   if (!svg) return;
-  const from = getPlace(routeState.fromId);
-  const to = getPlace(routeState.toId);
-  if (!from || !to) {
+  const verts = getRouteVertices();
+  if (!verts || verts.length < 2) {
     svg.innerHTML = '';
     return;
   }
-  const fx = from.x * MAP_WIDTH;
-  const fy = from.y * MAP_HEIGHT;
-  const tx = to.x * MAP_WIDTH;
-  const ty = to.y * MAP_HEIGHT;
-  if (routeState.mode === 'curve') {
-    if (!routeState.control) routeState.control = defaultControl();
-    const c = routeState.control || defaultControl();
-    const cx = c.x * MAP_WIDTH;
-    const cy = c.y * MAP_HEIGHT;
-    svg.innerHTML = `
-      <path id="map-route-path" class="map-route-path map-route-path-curve" d="M ${fx} ${fy} Q ${cx} ${cy} ${tx} ${ty}" vector-effect="non-scaling-stroke" />
-      <line class="map-curve-guide" x1="${fx}" y1="${fy}" x2="${cx}" y2="${cy}" vector-effect="non-scaling-stroke" />
-      <line class="map-curve-guide" x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty}" vector-effect="non-scaling-stroke" />
-      <circle class="map-curve-handle" data-map-curve-handle="1" cx="${cx}" cy="${cy}" r="15" />
-    `;
-  } else {
-    svg.innerHTML = `<path id="map-route-path" class="map-route-path" d="M ${fx} ${fy} L ${tx} ${ty}" vector-effect="non-scaling-stroke" />`;
+  const toPx = p => ({ x: p.x * MAP_WIDTH, y: p.y * MAP_HEIGHT });
+  const pxVerts = verts.map(toPx);
+  let d = `M ${pxVerts[0].x} ${pxVerts[0].y}`;
+  for (let i = 1; i < pxVerts.length; i++) {
+    d += ` L ${pxVerts[i].x} ${pxVerts[i].y}`;
   }
+
+  const pointHandles = (routeState.points || []).map((p, i) => {
+    const px = toPx(p);
+    return `<circle class="map-curve-handle" data-map-point-index="${i}" cx="${px.x}" cy="${px.y}" r="15" />`;
+  }).join('');
+
+  const addHandles = [];
+  for (let i = 0; i < pxVerts.length - 1; i++) {
+    const a = pxVerts[i];
+    const b = pxVerts[i + 1];
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    addHandles.push(`<g class="map-point-add" data-map-add-point="${i}" transform="translate(${mx} ${my})" role="button" aria-label="Добавить точку">
+      <circle r="9"></circle>
+      <path d="M -3.5 0 H 3.5 M 0 -3.5 V 3.5"></path>
+    </g>`);
+  }
+
+  svg.innerHTML = `
+    <path id="map-route-path" class="map-route-path map-route-path-curve" d="${d}" vector-effect="non-scaling-stroke" />
+    ${pointHandles}
+    ${addHandles.join('')}
+  `;
 }
 
 function formatDistance(km) {
@@ -169,18 +197,14 @@ function formatDistance(km) {
   return Math.round(km).toLocaleString('ru-RU');
 }
 
-function formatDuration(hours, hoursPerDay) {
-  const totalMinutes = Math.max(1, Math.round(hours * 60));
-  const dayMinutes = Math.max(1, hoursPerDay) * 60;
-  const days = Math.floor(totalMinutes / dayMinutes);
-  const rem = totalMinutes - days * dayMinutes;
-  const h = Math.floor(rem / 60);
-  const m = rem % 60;
+function formatDuration(hours) {
+  const totalHours = Math.max(0, Math.ceil(hours - 1e-9));
+  const days = Math.floor(totalHours / HOURS_PER_DAY);
+  const rem = totalHours % HOURS_PER_DAY;
   const parts = [];
   if (days > 0) parts.push(`${days} д.`);
-  if (h > 0) parts.push(`${h} ч`);
-  if (m > 0) parts.push(`${m} мин`);
-  if (!parts.length) parts.push('0 мин');
+  if (rem > 0) parts.push(`${rem} ч`);
+  if (!parts.length) parts.push('0 ч');
   return parts.join(' ');
 }
 
@@ -210,17 +234,12 @@ function updateRouteResult() {
   const lengthPx = getCurrentPathLengthPx();
   const km = lengthPx * MAP_KM_PER_PIXEL;
   const pace = MAP_PACES.find(p => p.id === routeState.pace) || MAP_PACES[1];
-  const hoursPerDay = clamp(parseInt(routeState.hoursPerDay, 10) || DEFAULT_HOURS_PER_DAY, 1, 24);
   const speedKmh = pace.mph * KM_PER_MILE;
   const hours = speedKmh > 0 ? km / speedKmh : 0;
-  const duration = formatDuration(hours, hoursPerDay);
-  const totalHours = hours.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
-  const modeLabel = routeState.mode === 'curve' ? 'по кривой' : 'по прямой';
+  const duration = formatDuration(hours);
   resultEl.innerHTML = `
     <div class="map-route-distance">≈ ${escapeHtml(formatDistance(km))} км</div>
     <div class="map-route-time">${escapeHtml(duration)}</div>
-    <div class="map-route-meta">${escapeHtml(pace.label)} · ${hoursPerDay} ч/день · ${escapeHtml(modeLabel)}</div>
-    <div class="map-route-meta">${escapeHtml(from.name)} → ${escapeHtml(to.name)}${hours > 0 ? ` · всего ≈ ${escapeHtml(totalHours)} ч` : ''}</div>
   `;
 }
 
@@ -234,8 +253,6 @@ function updatePickModeButton() {
 function updateRouteDisplay() {
   renderMarkers();
   renderRouteLayer();
-  const curveControls = $('map-curve-controls');
-  if (curveControls) curveControls.hidden = routeState.mode !== 'curve';
   updatePickModeButton();
   updateRouteResult();
 }
@@ -245,13 +262,8 @@ function syncRouteControls() {
   const toSel = $('map-to');
   if (fromSel) fromSel.value = routeState.fromId || '';
   if (toSel) toSel.value = routeState.toId || '';
-  document.querySelectorAll('input[name="map-route-mode"]').forEach(radio => {
-    radio.checked = radio.value === routeState.mode;
-  });
   const paceSel = $('map-pace');
   if (paceSel) paceSel.value = routeState.pace;
-  const hoursInput = $('map-hours-per-day');
-  if (hoursInput) hoursInput.value = String(routeState.hoursPerDay);
 }
 
 function renderSavedRoutes() {
@@ -285,13 +297,35 @@ function ensureStateContainers() {
   if (!Array.isArray(state.mapRoutes)) state.mapRoutes = [];
 }
 
+function normalizeRoutePoints(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(p => p && typeof p === 'object')
+    .map(p => ({
+      x: clamp(Number(p.x) || 0.5, 0.005, 0.995),
+      y: clamp(Number(p.y) || 0.5, 0.005, 0.995)
+    }));
+}
+
+function getSavedRoutePoints(r) {
+  if (!r) return [];
+  const points = normalizeRoutePoints(r.points);
+  if (points.length) return points;
+  if (r.cx != null || r.cy != null) {
+    return [{
+      x: clamp(Number(r.cx) || 0.5, 0.005, 0.995),
+      y: clamp(Number(r.cy) || 0.5, 0.005, 0.995)
+    }];
+  }
+  return [];
+}
+
 function loadSavedRoute(id) {
   const r = (state.mapRoutes || []).find(x => x.id === id);
   if (!r) return;
   routeState.fromId = r.fromId;
   routeState.toId = r.toId;
-  routeState.mode = 'curve';
-  routeState.control = { x: clamp(Number(r.cx) || 0.5, 0.01, 0.99), y: clamp(Number(r.cy) || 0.5, 0.01, 0.99) };
+  routeState.points = getSavedRoutePoints(r);
   routeState.activeRouteId = r.id;
   routeState.pickMode = false;
   syncRouteControls();
@@ -305,11 +339,12 @@ function saveCurrentCurve() {
   const from = getPlace(routeState.fromId);
   const to = getPlace(routeState.toId);
   if (!from || !to) return;
-  if (!routeState.control) routeState.control = defaultControl();
-  if (!routeState.control) return;
+  ensureRoutePoints();
+  if (!routeState.points.length) return;
+  const points = normalizeRoutePoints(routeState.points);
   const nameInput = $('map-route-name');
   const typedName = nameInput ? nameInput.value.trim() : '';
-  const name = typedName || `Кривая ${from.name} → ${to.name}`;
+  const name = typedName || `Маршрут ${from.name} → ${to.name}`;
   ensureStateContainers();
   if (routeState.activeRouteId) {
     const existing = state.mapRoutes.find(r => r.id === routeState.activeRouteId);
@@ -317,8 +352,9 @@ function saveCurrentCurve() {
       existing.name = name;
       existing.fromId = routeState.fromId;
       existing.toId = routeState.toId;
-      existing.cx = routeState.control.x;
-      existing.cy = routeState.control.y;
+      existing.points = points;
+      delete existing.cx;
+      delete existing.cy;
       persist();
       updateRouteDisplay();
       renderSavedRoutes();
@@ -331,8 +367,7 @@ function saveCurrentCurve() {
     name,
     fromId: routeState.fromId,
     toId: routeState.toId,
-    cx: routeState.control.x,
-    cy: routeState.control.y
+    points
   });
   routeState.activeRouteId = id;
   persist();
@@ -344,8 +379,7 @@ function saveCurrentCurve() {
 function resetRoute() {
   routeState.fromId = null;
   routeState.toId = null;
-  routeState.mode = 'straight';
-  routeState.control = null;
+  routeState.points = [];
   routeState.pickMode = false;
   routeState.activeRouteId = null;
   const nameInput = $('map-route-name');
@@ -365,15 +399,11 @@ function openPlaceCard(id) {
   if (!overlay) return;
   $('map-card-id').value = id;
   $('map-card-title').textContent = place.name;
-  $('map-card-name').value = place.name;
-  populateTypeSelect($('map-card-type'), place.type);
   $('map-card-description').value = place.description || '';
   $('map-card-population').value = place.population || '';
   $('map-card-ruler').value = place.ruler || '';
   $('map-card-notes').value = place.notes || '';
   overlay.hidden = false;
-  const nameInput = $('map-card-name');
-  if (nameInput) setTimeout(() => nameInput.focus(), 0);
 }
 
 function closePlaceCard() {
@@ -392,13 +422,8 @@ function savePlaceCard() {
   const id = $('map-card-id').value;
   const base = getBasePlace(id);
   if (!base) return;
-  const name = $('map-card-name').value.trim() || base.name;
-  const typeVal = $('map-card-type').value;
-  const type = MAP_PLACE_TYPES.some(t => t.id === typeVal) ? typeVal : base.type;
   ensureStateContainers();
   state.mapPlaces[id] = {
-    name,
-    type,
     description: $('map-card-description').value.trim(),
     population: $('map-card-population').value.trim(),
     ruler: $('map-card-ruler').value.trim(),
@@ -417,6 +442,56 @@ function resetPlaceCard() {
   persist();
   refreshMapAfterPlaceChange();
   openPlaceCard(id);
+}
+
+/* ---------- Масштаб и перемещение карты ---------- */
+
+function clampMapPan() {
+  const stage = $('map-stage');
+  if (!stage || !stage.offsetWidth) return;
+  const minTx = stage.offsetWidth * (1 - mapView.scale);
+  const minTy = stage.offsetHeight * (1 - mapView.scale);
+  mapView.tx = clamp(mapView.tx, minTx, 0);
+  mapView.ty = clamp(mapView.ty, minTy, 0);
+}
+
+function applyMapZoom() {
+  const stage = $('map-stage');
+  const viewport = $('map-viewport');
+  if (!stage) return;
+  stage.style.transform = `translate(${mapView.tx}px, ${mapView.ty}px) scale(${mapView.scale})`;
+  const slider = $('map-zoom');
+  if (slider) slider.value = String(mapView.scale);
+  const valueEl = $('map-zoom-value');
+  if (valueEl) valueEl.textContent = `${Math.round(mapView.scale * 100)}%`;
+  if (viewport) viewport.classList.toggle('can-pan', mapView.scale > 1.0001);
+}
+
+function setMapZoom(newScale, focalClientX, focalClientY) {
+  const viewport = $('map-viewport');
+  const stage = $('map-stage');
+  if (!viewport || !stage) return;
+  const nextScale = clamp(newScale, ZOOM_MIN, ZOOM_MAX);
+  const prevScale = mapView.scale;
+  if (Math.abs(nextScale - prevScale) < 0.0001) return;
+  const rect = viewport.getBoundingClientRect();
+  const fx = focalClientX != null ? focalClientX - rect.left : rect.width / 2;
+  const fy = focalClientY != null ? focalClientY - rect.top : rect.height / 2;
+  mapView.tx = fx - (fx - mapView.tx) * (nextScale / prevScale);
+  mapView.ty = fy - (fy - mapView.ty) * (nextScale / prevScale);
+  mapView.scale = nextScale;
+  clampMapPan();
+  applyMapZoom();
+}
+
+function resetMapZoom() {
+  mapView.scale = 1;
+  mapView.tx = 0;
+  mapView.ty = 0;
+  panState = null;
+  const viewport = $('map-viewport');
+  if (viewport) viewport.classList.remove('panning');
+  applyMapZoom();
 }
 
 /* ---------- События ---------- */
@@ -444,7 +519,7 @@ function bindMapEvents() {
           routeState.toId = id;
           routeState.pickMode = false;
         }
-        routeState.control = null;
+        routeState.points = [];
         routeState.activeRouteId = null;
         const nameInput = $('map-route-name');
         if (nameInput) nameInput.value = '';
@@ -461,7 +536,7 @@ function bindMapEvents() {
   if (fromSel) {
     fromSel.addEventListener('change', () => {
       routeState.fromId = fromSel.value || null;
-      routeState.control = null;
+      routeState.points = [];
       routeState.activeRouteId = null;
       const nameInput = $('map-route-name');
       if (nameInput) nameInput.value = '';
@@ -471,45 +546,19 @@ function bindMapEvents() {
   if (toSel) {
     toSel.addEventListener('change', () => {
       routeState.toId = toSel.value || null;
-      routeState.control = null;
+      routeState.points = [];
       routeState.activeRouteId = null;
       const nameInput = $('map-route-name');
       if (nameInput) nameInput.value = '';
       updateRouteDisplay();
     });
   }
-
-  document.querySelectorAll('input[name="map-route-mode"]').forEach(radio => {
-    radio.addEventListener('change', () => {
-      if (!radio.checked) return;
-      routeState.mode = radio.value;
-      routeState.activeRouteId = null;
-      routeState.control = null;
-      const nameInput = $('map-route-name');
-      if (nameInput) nameInput.value = '';
-      updateRouteDisplay();
-    });
-  });
 
   const paceSel = $('map-pace');
   if (paceSel) {
     paceSel.addEventListener('change', () => {
       routeState.pace = paceSel.value;
       updateRouteResult();
-    });
-  }
-
-  const hoursInput = $('map-hours-per-day');
-  if (hoursInput) {
-    hoursInput.addEventListener('input', () => {
-      let v = parseInt(hoursInput.value, 10);
-      if (!Number.isFinite(v)) v = DEFAULT_HOURS_PER_DAY;
-      v = clamp(v, 1, 24);
-      routeState.hoursPerDay = v;
-      updateRouteResult();
-    });
-    hoursInput.addEventListener('blur', () => {
-      hoursInput.value = String(routeState.hoursPerDay);
     });
   }
 
@@ -547,21 +596,24 @@ function bindMapEvents() {
     });
   }
 
-  // Перетаскивание опорной точки кривой
+  // Перетаскивание точек маршрута и добавление новых точек на отрезках
   const svg = $('map-route-layer');
   if (svg) {
     svg.addEventListener('pointerdown', e => {
-      const handle = e.target.closest ? e.target.closest('[data-map-curve-handle]') : null;
+      const handle = e.target.closest ? e.target.closest('[data-map-point-index]') : null;
       if (!handle) return;
       e.preventDefault();
+      e.stopPropagation();
+      const index = parseInt(handle.dataset.mapPointIndex, 10);
+      if (!Number.isInteger(index) || index < 0 || index >= routeState.points.length) return;
       const stage = $('map-stage');
       const onMove = ev => {
-        if (!stage) return;
+        if (!stage || !routeState.points[index]) return;
         const rect = stage.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const x = clamp((ev.clientX - rect.left) / rect.width, 0.005, 0.995);
         const y = clamp((ev.clientY - rect.top) / rect.height, 0.005, 0.995);
-        routeState.control = { x, y };
+        routeState.points[index] = { x, y };
         renderRouteLayer();
         updateRouteResult();
       };
@@ -573,6 +625,91 @@ function bindMapEvents() {
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onUp);
+    });
+
+    svg.addEventListener('click', e => {
+      const addBtn = e.target.closest ? e.target.closest('[data-map-add-point]') : null;
+      if (!addBtn) return;
+      e.stopPropagation();
+      const segIndex = parseInt(addBtn.dataset.mapAddPoint, 10);
+      if (!Number.isInteger(segIndex)) return;
+      const verts = getRouteVertices();
+      if (!verts || segIndex < 0 || segIndex >= verts.length - 1) return;
+      const a = verts[segIndex];
+      const b = verts[segIndex + 1];
+      const point = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (!Array.isArray(routeState.points)) routeState.points = [];
+      routeState.points.splice(segIndex, 0, point);
+      renderRouteLayer();
+      updateRouteResult();
+    });
+  }
+
+  // Масштабирование (Ctrl + колесо, ползунок) и перемещение карты
+  const viewport = $('map-viewport');
+  if (viewport) {
+    viewport.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      setMapZoom(mapView.scale * factor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    viewport.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      if (mapView.scale <= 1.0001) return;
+      if (e.target.closest && e.target.closest('.map-marker, .map-curve-handle, .map-point-add, .map-zoom-control')) return;
+      e.preventDefault();
+      panState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        tx: mapView.tx,
+        ty: mapView.ty
+      };
+      viewport.classList.add('panning');
+      if (viewport.setPointerCapture) {
+        try { viewport.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      }
+    });
+
+    viewport.addEventListener('pointermove', e => {
+      if (!panState || e.pointerId !== panState.pointerId) return;
+      mapView.tx = panState.tx + (e.clientX - panState.startX);
+      mapView.ty = panState.ty + (e.clientY - panState.startY);
+      clampMapPan();
+      applyMapZoom();
+    });
+
+    const endPan = e => {
+      if (!panState || (e && e.pointerId !== panState.pointerId)) return;
+      const pointerId = panState.pointerId;
+      panState = null;
+      viewport.classList.remove('panning');
+      if (viewport.releasePointerCapture) {
+        try { viewport.releasePointerCapture(pointerId); } catch (_) { /* ignore */ }
+      }
+    };
+    viewport.addEventListener('pointerup', endPan);
+    viewport.addEventListener('pointercancel', endPan);
+
+    window.addEventListener('resize', () => {
+      if (!viewport.offsetWidth) return;
+      clampMapPan();
+      applyMapZoom();
+    });
+  }
+
+  const zoomSlider = $('map-zoom');
+  if (zoomSlider) {
+    zoomSlider.addEventListener('input', () => {
+      const rect = viewport ? viewport.getBoundingClientRect() : null;
+      const value = parseFloat(zoomSlider.value);
+      setMapZoom(
+        Number.isFinite(value) ? value : 1,
+        rect ? rect.left + rect.width / 2 : null,
+        rect ? rect.top + rect.height / 2 : null
+      );
     });
   }
 
@@ -611,9 +748,9 @@ export function renderMap() {
   populatePaceSelect($('map-pace'), routeState.pace);
   populatePlaceSelects();
   syncRouteControls();
-  populateTypeSelect($('map-card-type'), $('map-card-type')?.value || MAP_PLACE_TYPES[0].id);
   renderSavedRoutes();
   updateRouteDisplay();
+  resetMapZoom();
   closePlaceCard();
 }
 

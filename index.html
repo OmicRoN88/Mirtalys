@@ -779,11 +779,16 @@
     <h2>Карта Мирталиса</h2>
     <div class="map-layout">
       <div class="map-main">
-        <div class="map-viewport">
+        <div class="map-viewport" id="map-viewport">
           <div class="map-stage" id="map-stage">
             <img id="map-image" src="map/map.jpg" alt="Карта Мирталиса" draggable="false">
             <svg id="map-route-layer" class="map-route-layer" viewBox="0 0 2000 1500" preserveAspectRatio="none" aria-hidden="true"></svg>
             <div id="map-markers" class="map-markers"></div>
+          </div>
+          <div class="map-zoom-control" id="map-zoom-control">
+            <span class="map-zoom-label">Масштаб</span>
+            <input type="range" id="map-zoom" min="1" max="4" step="0.1" value="1" aria-label="Масштаб карты">
+            <span class="map-zoom-value" id="map-zoom-value">100%</span>
           </div>
         </div>
         <div class="map-legend">
@@ -804,24 +809,16 @@
             <select id="map-to"></select>
           </div>
           <button type="button" class="secondary small" id="btn-map-pick-mode">Выбрать точки на карте</button>
-          <div class="map-route-mode">
-            <label><input type="radio" name="map-route-mode" value="straight" checked> По прямой</label>
-            <label><input type="radio" name="map-route-mode" value="curve"> Своя кривая</label>
-          </div>
-          <div class="map-curve-controls" id="map-curve-controls" hidden>
-            <p class="map-hint">Перетаскивайте опорную точку на карте, чтобы изменить изгиб линии.</p>
+          <div class="map-curve-controls" id="map-curve-controls">
+            <p class="map-hint">Перетаскивайте точки на линии, чтобы изменить маршрут, и нажимайте «+» на отрезках, чтобы добавлять новые точки.</p>
             <div class="map-route-name-row">
-              <input type="text" id="map-route-name" placeholder="Название кривой">
+              <input type="text" id="map-route-name" placeholder="Название маршрута">
               <button type="button" class="small" id="btn-map-save-route">Сохранить</button>
             </div>
           </div>
           <div class="field">
             <label for="map-pace">Темп путешествия</label>
             <select id="map-pace"></select>
-          </div>
-          <div class="field">
-            <label for="map-hours-per-day">Часов в день</label>
-            <input type="number" id="map-hours-per-day" min="1" max="24" step="1" value="8">
           </div>
           <div class="map-route-result" id="map-route-result"></div>
           <button type="button" class="secondary small" id="btn-map-reset-route">Сбросить маршрут</button>
@@ -839,14 +836,6 @@
           <button type="button" class="modal-close" id="map-card-close" aria-label="Закрыть">×</button>
         </div>
         <input type="hidden" id="map-card-id">
-        <div class="field">
-          <label for="map-card-name">Название</label>
-          <input type="text" id="map-card-name">
-        </div>
-        <div class="field">
-          <label for="map-card-type">Тип</label>
-          <select id="map-card-type"></select>
-        </div>
         <div class="field">
           <label for="map-card-description">Описание</label>
           <textarea id="map-card-description" rows="4"></textarea>
