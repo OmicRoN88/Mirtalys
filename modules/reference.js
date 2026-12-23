@@ -9,11 +9,14 @@ import { DISEASES_INTRO, DISEASES } from './diseases-data.js';
 import {
   CRIT_FAIL_TABLES, CONDITIONS, WILD_MAGIC_TABLES, CHASE_INFO_HTML
 } from './reference-data.js';
-import { FEATS, FEAT_CATEGORIES } from './feats-data.js';
-import { BACKGROUNDS } from './backgrounds-data.js';
+import { FEATS, FEAT_CATEGORIES, FEAT_PROFICIENCIES, FEAT_REQUIREMENTS } from './feats-data.js';
+import { BACKGROUNDS, BACKGROUND_SKILLS, BACKGROUND_TOOLS, BACKGROUND_FEATS } from './backgrounds-data.js';
 import { CLASSES } from './classes-data.js';
 import { SPECIES } from './species-data.js';
-import { EQUIPMENT, EQUIPMENT_GROUPS } from './equipment-data.js';
+import {
+  EQUIPMENT, EQUIPMENT_GROUPS, EQUIPMENT_WEAPON_PROPERTIES,
+  EQUIPMENT_WEAPON_MASTERIES, EQUIPMENT_ARMOR_CATEGORIES, EQUIPMENT_CRAFTING_TOOLS
+} from './equipment-data.js';
 import { SPELLCIRCLES_HTML } from './spellcircles-data.js';
 import {
   SPELLS, SPELL_SCHOOLS, SPELL_CLASSES, SPELL_LEVEL_LABELS,
@@ -62,11 +65,44 @@ let bestiarySearchTimer = null;
 // Безделушки: последний выпавший результат (в рамках сессии)
 let lastTrinketIndex = null;
 
+// Выбранные плитки в разделах (null — показывается список)
+const activeTile = {
+  classes: null,
+  species: null,
+  backgrounds: null,
+  feats: null,
+  conditions: null,
+  diseases: null
+};
+// Выбранный подкласс для каждого класса: { [classId]: index | undefined }
+let classSubclass = {};
+
+const SOURCE_ORDER = [
+  "Player's Handbook 2024",
+  'Arcana Unleashed',
+  'Eberron: Forge of the Artificer',
+  'Forgotten Realms: Heroes of Faerun',
+  'Ravenloft: The Horrors Within',
+  "Astarion's Book of Hungers",
+  'Lorwyn: First Light'
+];
+
+const BACKGROUND_RULES_HTML = `
+  <p>Предыстория описывает, кем персонаж был до того, как стать искателем приключений, и задаёт его прошлое, навыки и стартовое снаряжение. При выборе предыстории вы получаете:</p>
+  <ul class="ref-effect-list">
+    <li><strong>Характеристики.</strong> Указанные в предыстории три характеристики увеличиваются: одну можно повысить на 2, а другую — на 1, либо все три — на 1 (значение характеристики не может превышать 20).</li>
+    <li><strong>Черту происхождения.</strong> Персонаж получает указанную в предыстории черту происхождения.</li>
+    <li><strong>Владение навыками.</strong> Два указанных в предыстории навыка.</li>
+    <li><strong>Владение инструментом.</strong> Один указанный в предыстории инструмент.</li>
+    <li><strong>Снаряжение.</strong> Указанный в предыстории стартовый набор снаряжения либо деньги вместо него.</li>
+  </ul>`;
+
 // Сортировка списков (по разделам)
 const listSort = {
   spells: { field: 'name', dir: 'asc' },
   items: { field: 'name', dir: 'asc' },
-  bestiary: { field: 'name', dir: 'asc' }
+  bestiary: { field: 'name', dir: 'asc' },
+  feats: { field: 'name', dir: 'asc' }
 };
 
 const SORT_OPTIONS = {
@@ -85,12 +121,17 @@ const SORT_OPTIONS = {
     { id: 'cr', label: 'Опасность' },
     { id: 'type', label: 'Тип' },
     { id: 'size', label: 'Размер' }
+  ],
+  feats: [
+    { id: 'name', label: 'Название' },
+    { id: 'category', label: 'Категория' },
+    { id: 'ability', label: 'Характеристика' }
   ]
 };
 
 const listFilters = {
-  feats: { query: '', category: 'all' },
-  backgrounds: { query: '', ability: 'all' },
+  feats: { query: '', category: 'all', abilities: [], proficiencies: [], requirements: [] },
+  backgrounds: { query: '', ability: 'all', skills: [], feat: [], tool: [] },
   spells: {
     query: '', level: [], school: [], class: [], concentration: [], ritual: [],
     castingTime: [], save: [], area: []
@@ -104,8 +145,15 @@ const listFilters = {
   },
   classes: { query: '' },
   species: { query: '' },
-  equipment: { query: '', group: [] }
+  equipment: {
+    query: '', group: [], property: [], mastery: [], armor: [], craftTool: []
+  }
 };
+
+function resetTabSelection(tabId) {
+  if (Object.prototype.hasOwnProperty.call(activeTile, tabId)) activeTile[tabId] = null;
+  if (tabId === 'classes') classSubclass = {};
+}
 
 function createEmptyChaseSide(conMod = 0) {
   return { successes: [false, false, false], conMod, dashes: 0 };
@@ -202,6 +250,7 @@ function ensureWindow() {
     b.textContent = t.name;
     b.addEventListener('click', () => {
       subView = null;
+      resetTabSelection(t.id);
       setTabsMenuOpen(false);
       renderTab(t.id);
     });
@@ -261,6 +310,36 @@ function ensureWindow() {
       refContent.querySelectorAll('.trinkets-table tbody tr').forEach(tr => {
         tr.classList.toggle('trinket-row-active', tr.dataset.trinketIndex === String(lastTrinketIndex));
       });
+      return;
+    }
+
+    const backToList = e.target.closest('[data-ref-back-to-list]');
+    if (backToList) {
+      resetTabSelection(currentTab);
+      renderTab(currentTab);
+      return;
+    }
+
+    const tileBtn = e.target.closest('[data-ref-tile]');
+    if (tileBtn) {
+      const kind = tileBtn.dataset.refTile;
+      const id = tileBtn.dataset.refId;
+      if (!Object.prototype.hasOwnProperty.call(activeTile, kind)) return;
+      activeTile[kind] = id;
+      if (kind === 'classes') classSubclass[id] = null;
+      renderTab(kind);
+      return;
+    }
+
+    const subclassBtn = e.target.closest('[data-ref-class-subclass]');
+    if (subclassBtn) {
+      const cls = getActiveClass();
+      if (!cls) return;
+      const idx = Number(subclassBtn.dataset.refClassSubclass);
+      if (!Number.isInteger(idx) || !cls.subclasses || !cls.subclasses[idx]) return;
+      const cur = classSubclass[cls.id];
+      classSubclass[cls.id] = cur === idx ? null : idx;
+      renderTab('classes');
       return;
     }
 
@@ -471,11 +550,19 @@ function renderTab(id) {
   else if (id === 'wild') refContent.innerHTML = renderWild();
   else if (id === 'chase') refContent.innerHTML = renderChase();
   else if (id === 'feats') {
-    refContent.innerHTML = renderFeatsScreen();
-    updateRefItemsList();
+    if (activeTile.feats) {
+      refContent.innerHTML = renderFeatDetail(activeTile.feats);
+    } else {
+      refContent.innerHTML = renderFeatsScreen();
+      updateRefItemsList();
+    }
   } else if (id === 'backgrounds') {
-    refContent.innerHTML = renderBackgroundsScreen();
-    updateRefItemsList();
+    if (activeTile.backgrounds) {
+      refContent.innerHTML = renderBackgroundDetail(activeTile.backgrounds);
+    } else {
+      refContent.innerHTML = renderBackgroundsScreen();
+      updateRefItemsList();
+    }
   } else if (id === 'spells') {
     refContent.innerHTML = renderSpellsScreen();
     updateRefItemsList();
@@ -489,10 +576,13 @@ function renderTab(id) {
     updateRefItemsList();
   } else if (id === 'classes') {
     refContent.innerHTML = renderClassesScreen();
-    updateRefItemsList();
   } else if (id === 'species') {
-    refContent.innerHTML = renderSpeciesScreen();
-    updateRefItemsList();
+    if (activeTile.species) {
+      refContent.innerHTML = renderSpeciesDetail(activeTile.species);
+    } else {
+      refContent.innerHTML = renderSpeciesScreen();
+      updateRefItemsList();
+    }
   } else if (id === 'spellcircles') {
     refContent.innerHTML = renderSpellcircles();
   } else if (id === 'bestiary') {
@@ -531,17 +621,33 @@ function loadBestiaryModule() {
   return bestiaryLoading;
 }
 
+function renderTileButton(kind, id, name, nameEn = '') {
+  return `<button type="button" class="ref-tile" data-ref-tile="${escapeAttr(kind)}" data-ref-id="${escapeAttr(id)}">
+    <span class="ref-tile-title">${escapeHtml(name)}</span>
+    ${nameEn ? `<span class="ref-tile-en">${escapeHtml(nameEn)}</span>` : ''}
+  </button>`;
+}
+
+function renderBackButton() {
+  return '<button type="button" class="secondary small ref-back-btn" data-ref-back-to-list>← Назад</button>';
+}
+
 function renderDiseases() {
-  const parts = [`<div class="ref-intro">${DISEASES_INTRO}</div>`];
-  DISEASES.forEach(d => {
-    parts.push(
-      `<div class="ref-item">` +
-        `<button class="ref-item-head">${d.name}</button>` +
-        `<div class="ref-item-body" hidden>${d.html}</div>` +
-      `</div>`
-    );
-  });
-  return parts.join('');
+  const activeName = activeTile.diseases;
+  if (activeName) {
+    const disease = DISEASES.find(d => d.name === activeName);
+    if (disease) {
+      return `${renderBackButton()}
+        <div class="ref-detail-card ref-item-body ref-disease-body">
+          <h3 class="ref-detail-title">${escapeHtml(disease.name)}</h3>
+          ${disease.html || ''}
+        </div>`;
+    }
+  }
+  const tiles = DISEASES.map(d => renderTileButton('diseases', d.name, d.name)).join('');
+  return `
+    <div class="ref-intro">${DISEASES_INTRO}</div>
+    <div class="ref-tile-grid ref-tile-grid-4">${tiles}</div>`;
 }
 
 function renderCrits() {
@@ -564,24 +670,23 @@ function renderCrits() {
   const buttons = Object.entries(CRIT_FAIL_TABLES).map(([key, table]) =>
     `<button type="button" class="ref-choice-btn" data-ref-crit="${key}">${escapeHtml(table.title)}</button>`
   ).join('');
-  return `
-    <div class="ref-intro">Мастер просит игрока бросить 1d20 и сверяется с таблицей критического провала для нужного типа атаки.</div>
-    <div class="ref-choice-grid">${buttons}</div>`;
+  return `<div class="ref-choice-grid">${buttons}</div>`;
 }
 
 function renderConditions() {
-  const parts = [
-    `<div class="ref-intro">Нажмите на состояние, чтобы раскрыть его описание.</div>`
-  ];
-  CONDITIONS.forEach(c => {
-    parts.push(
-      `<div class="ref-item">` +
-        `<button class="ref-item-head">${escapeHtml(c.name)}</button>` +
-        `<div class="ref-item-body" hidden>${c.html}</div>` +
-      `</div>`
-    );
-  });
-  return parts.join('');
+  const activeName = activeTile.conditions;
+  if (activeName) {
+    const condition = CONDITIONS.find(c => c.name === activeName);
+    if (condition) {
+      return `${renderBackButton()}
+        <div class="ref-detail-card ref-item-body condition-detail">
+          <h3 class="ref-detail-title">${escapeHtml(condition.name)}</h3>
+          ${condition.html || ''}
+        </div>`;
+    }
+  }
+  const tiles = CONDITIONS.map(c => renderTileButton('conditions', c.name, c.name)).join('');
+  return `<div class="ref-tile-grid ref-tile-grid-4">${tiles}</div>`;
 }
 
 function renderWild() {
@@ -604,9 +709,7 @@ function renderWild() {
   const buttons = Object.entries(WILD_MAGIC_TABLES).map(([key, table]) =>
     `<button type="button" class="ref-choice-btn" data-ref-wild="${key}">${escapeHtml(table.title)}</button>`
   ).join('');
-  return `
-    <div class="ref-intro">Игрок бросает 1d100, Мастер сверяется с таблицей эффекта дикой магии.</div>
-    <div class="ref-choice-grid">${buttons}</div>`;
+  return `<div class="ref-choice-grid">${buttons}</div>`;
 }
 
 function renderChaseSide(side, title) {
@@ -732,6 +835,7 @@ function hasAnySelected(selected, values) {
 
 function renderFeatsScreen() {
   const filters = listFilters.feats;
+  const abilityOptions = ABILITIES.map(ab => ({ id: ab.key, label: ab.label }));
   return `
     <div class="ref-filters ref-filters-feats">
       <div class="field ref-search-field">
@@ -745,6 +849,10 @@ function renderFeatsScreen() {
           ${FEAT_CATEGORIES.map(cat => `<option value="${cat.id}" ${filters.category === cat.id ? 'selected' : ''}>${escapeHtml(cat.label)}</option>`).join('')}
         </select>
       </div>
+      ${renderMultiSelect({ label: 'Характеристика', field: 'abilities', allLabel: 'Любая характеристика', options: abilityOptions, selected: filters.abilities })}
+      ${renderMultiSelect({ label: 'Владения', field: 'proficiencies', allLabel: 'Любые владения', options: FEAT_PROFICIENCIES, selected: filters.proficiencies })}
+      ${renderMultiSelect({ label: 'Требования', field: 'requirements', allLabel: 'Любые требования', options: FEAT_REQUIREMENTS, selected: filters.requirements })}
+      ${renderSortControls('feats')}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -754,6 +862,10 @@ function renderFeatsScreen() {
 function renderBackgroundsScreen() {
   const filters = listFilters.backgrounds;
   return `
+    <details class="ref-rules-toggle">
+      <summary>Основные правила предысторий</summary>
+      <div class="ref-rules-body">${BACKGROUND_RULES_HTML}</div>
+    </details>
     <div class="ref-filters ref-filters-backgrounds">
       <div class="field ref-search-field">
         <label for="ref-backgrounds-search">Поиск по названию</label>
@@ -766,6 +878,9 @@ function renderBackgroundsScreen() {
           ${ABILITIES.map(ab => `<option value="${ab.key}" ${filters.ability === ab.key ? 'selected' : ''}>${escapeHtml(ab.label)}</option>`).join('')}
         </select>
       </div>
+      ${renderMultiSelect({ label: 'Навыки', field: 'skills', allLabel: 'Любые навыки', options: BACKGROUND_SKILLS, selected: filters.skills })}
+      ${renderMultiSelect({ label: 'Черта', field: 'feat', allLabel: 'Любая черта', options: BACKGROUND_FEATS, selected: filters.feat })}
+      ${renderMultiSelect({ label: 'Инструмент', field: 'tool', allLabel: 'Любой инструмент', options: BACKGROUND_TOOLS, selected: filters.tool })}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -779,6 +894,9 @@ function filterFeats() {
     const haystack = `${feat.name || ''} ${feat.nameEn || ''}`.toLowerCase();
     if (query && !haystack.includes(query)) return false;
     if (filters.category !== 'all' && feat.category !== filters.category) return false;
+    if (!hasAnySelected(filters.abilities, feat.abilities || [])) return false;
+    if (!hasAnySelected(filters.proficiencies, feat.proficiencies || [])) return false;
+    if (!hasAnySelected(filters.requirements, feat.requirements || [])) return false;
     return true;
   });
 }
@@ -790,80 +908,73 @@ function filterBackgrounds() {
     const haystack = `${bg.name || ''} ${bg.nameEn || ''}`.toLowerCase();
     if (query && !haystack.includes(query)) return false;
     if (filters.ability !== 'all' && !(Array.isArray(bg.abilities) && bg.abilities.includes(filters.ability))) return false;
+    if (!hasAnySelected(filters.skills, bg.skillsList || [])) return false;
+    if (!hasAnySelected(filters.feat, bg.featList || [])) return false;
+    if (!hasAnySelected(filters.tool, bg.toolsList || [])) return false;
     return true;
   });
 }
 
-function renderFeatItem(feat) {
+function renderFeatDetail(id) {
+  const feat = FEATS.find(f => f.id === id);
+  if (!feat) return renderFeatsScreen();
   const cat = FEAT_CATEGORIES.find(item => item.id === feat.category);
   const categoryLabel = cat ? cat.label : feat.category;
-  return `
-    <div class="ref-item">
-      <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(feat.name)}</span>
-        ${feat.nameEn ? `<span class="ref-item-sub">${escapeHtml(feat.nameEn)}</span>` : ''}
-        <span class="ref-item-badge">${escapeHtml(categoryLabel || '')}</span>
-      </button>
-      <div class="ref-item-body" hidden>
-        <div class="ref-meta">
-          <span><b>Источник:</b> ${escapeHtml(feat.source)}${feat.sourceDetail ? ` (${escapeHtml(feat.sourceDetail)})` : ''}</span>
-          ${feat.prerequisite ? `<span><b>Требование:</b> ${escapeHtml(feat.prerequisite)}</span>` : ''}
-          <span><b>Повторяемая:</b> ${feat.repeatable ? 'да' : 'нет'}</span>
-        </div>
-        ${feat.html || ''}
+  const abilities = (feat.abilities || []).map(key => ABILITY_LABELS[key] || key).join(', ');
+  return `${renderBackButton()}
+    <div class="ref-detail-card ref-item-body">
+      <h3 class="ref-detail-title">${escapeHtml(feat.name)}${feat.nameEn ? ` <span class="ref-item-en">${escapeHtml(feat.nameEn)}</span>` : ''}</h3>
+      <div class="ref-meta">
+        <span><b>Источник:</b> ${escapeHtml(feat.source || '—')}</span>
+        ${categoryLabel ? `<span><b>Категория:</b> ${escapeHtml(categoryLabel)}</span>` : ''}
+        ${feat.prerequisite ? `<span><b>Требование:</b> ${escapeHtml(feat.prerequisite)}</span>` : ''}
+        ${abilities ? `<span><b>Характеристики:</b> ${escapeHtml(abilities)}</span>` : ''}
+        <span><b>Повторяемая:</b> ${feat.repeatable ? 'да' : 'нет'}</span>
       </div>
+      ${feat.html || ''}
     </div>`;
 }
 
-function renderBackgroundItem(bg) {
+function renderBackgroundDetail(id) {
+  const bg = BACKGROUNDS.find(b => b.id === id);
+  if (!bg) return renderBackgroundsScreen();
   const abilities = Array.isArray(bg.abilities)
     ? bg.abilities.map(key => ABILITY_LABELS[key] || key).join(', ')
     : '';
-  return `
-    <div class="ref-item">
-      <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(bg.name)}</span>
-        ${bg.nameEn ? `<span class="ref-item-sub">${escapeHtml(bg.nameEn)}</span>` : ''}
-      </button>
-      <div class="ref-item-body" hidden>
-        <div class="ref-meta">
-          <span><b>Источник:</b> ${escapeHtml(bg.source)}${bg.sourceDetail ? ` (${escapeHtml(bg.sourceDetail)})` : ''}</span>
-        </div>
-        <ul class="ref-bg-props">
-          ${abilities ? `<li><b>Характеристики:</b> ${escapeHtml(abilities)}</li>` : ''}
-          ${bg.feat ? `<li><b>Черта:</b> ${escapeHtml(bg.feat)}</li>` : ''}
-          ${bg.skills ? `<li><b>Навыки:</b> ${escapeHtml(bg.skills)}</li>` : ''}
-          ${bg.tool ? `<li><b>Инструмент:</b> ${escapeHtml(bg.tool)}</li>` : ''}
-          ${bg.equipment ? `<li><b>Снаряжение:</b> ${escapeHtml(bg.equipment)}</li>` : ''}
-        </ul>
-        ${bg.html || ''}
+  return `${renderBackButton()}
+    <div class="ref-detail-card ref-item-body">
+      <h3 class="ref-detail-title">${escapeHtml(bg.name)}${bg.nameEn ? ` <span class="ref-item-en">${escapeHtml(bg.nameEn)}</span>` : ''}</h3>
+      <div class="ref-meta">
+        <span><b>Источник:</b> ${escapeHtml(bg.source || '—')}</span>
       </div>
+      <ul class="ref-bg-props">
+        ${abilities ? `<li><b>Характеристики:</b> ${escapeHtml(abilities)}</li>` : ''}
+        ${bg.feat ? `<li><b>Черта:</b> ${escapeHtml(bg.feat)}</li>` : ''}
+        ${bg.skills ? `<li><b>Навыки:</b> ${escapeHtml(bg.skills)}</li>` : ''}
+        ${bg.tool ? `<li><b>Инструмент:</b> ${escapeHtml(bg.tool)}</li>` : ''}
+        ${bg.equipment ? `<li><b>Снаряжение:</b> ${escapeHtml(bg.equipment)}</li>` : ''}
+      </ul>
+      ${bg.html || ''}
     </div>`;
 }
 
 /* ---------- Классы ---------- */
 
-function renderClassesScreen() {
-  const filters = listFilters.classes;
-  return `
-    <div class="ref-filters ref-filters-single">
-      <div class="field ref-search-field">
-        <label for="ref-classes-search">Поиск по названию</label>
-        <input type="text" id="ref-classes-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
-      </div>
-    </div>
-    <div class="ref-count" data-ref-count></div>
-    <div data-ref-items-list></div>
-    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+function getActiveClass() {
+  return CLASSES.find(cls => cls.id === activeTile.classes) || null;
 }
 
-function filterClasses() {
-  const query = listFilters.classes.query.trim().toLowerCase();
-  if (!query) return CLASSES;
-  return CLASSES.filter(cls => {
-    const haystack = `${cls.name || ''} ${cls.nameEn || ''}`.toLowerCase();
-    return haystack.includes(query);
-  });
+function getClassSubclassIndex(cls) {
+  const idx = classSubclass[cls.id];
+  return Number.isInteger(idx) && cls.subclasses && cls.subclasses[idx] ? idx : null;
+}
+
+function renderClassesScreen() {
+  const cls = getActiveClass();
+  if (cls) return renderClassDetail(cls);
+  const tiles = CLASSES.map(c => renderTileButton('classes', c.id, c.name, c.nameEn)).join('');
+  return `<div class="ref-tile-grid ref-tile-grid-4">${tiles}</div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
 }
 
 function renderClassFeatureBlock(feature, headingTag = 'h5') {
@@ -873,57 +984,84 @@ function renderClassFeatureBlock(feature, headingTag = 'h5') {
   return `<div class="class-feature-block"><${headingTag}>${name}${en}</${headingTag}>${feature.html || ''}</div>`;
 }
 
-function renderClassBody(cls) {
-  const parts = [];
-  if (cls.descriptionHtml) parts.push(`<div class="class-description">${cls.descriptionHtml}</div>`);
+function renderClassFeatureDetails(feature, subclassName = '') {
+  const levelPart = feature.level > 0 ? `Уровень ${feature.level}: ` : '';
+  const name = feature.name ? `${levelPart}${escapeHtml(feature.name)}` : 'Умение';
+  const en = feature.nameEn ? ` <span class="ref-item-en">${escapeHtml(feature.nameEn)}</span>` : '';
+  const mark = subclassName ? ` <span class="class-subclass-mark">${escapeHtml(subclassName)}</span>` : '';
+  return `<details class="ref-details class-feature-details">
+    <summary>${name}${en}${mark}</summary>
+    <div class="ref-details-body">${feature.html || ''}</div>
+  </details>`;
+}
+
+function getClassDisplayFeatures(cls, subclass) {
+  const base = (cls.features || []).filter(feature => {
+    if (!subclass) return true;
+    const n = String(feature.name || '').trim().toLowerCase();
+    return !(n.startsWith('подкласс') || n.startsWith('умение подкласса'));
+  });
+  if (!subclass) return base;
+  const extra = (subclass.features || []).map(feature => Object.assign({}, feature, { subclassName: subclass.name }));
+  return [...base, ...extra].sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0));
+}
+
+function renderClassDetail(cls) {
+  const idx = getClassSubclassIndex(cls);
+  const subclass = idx != null ? cls.subclasses[idx] : null;
+  const parts = [renderBackButton()];
+  parts.push(`<div class="ref-class-header">
+    <h3 class="ref-detail-title">${escapeHtml(cls.name)}${cls.nameEn ? ` <span class="ref-item-en">${escapeHtml(cls.nameEn)}</span>` : ''}</h3>
+    <div class="ref-meta"><span><b>Источник:</b> ${escapeHtml(cls.source || '—')}</span></div>
+  </div>`);
+  if ((cls.subclasses || []).length) {
+    const buttons = cls.subclasses.map((sub, i) =>
+      `<button type="button" class="class-subclass-btn${i === idx ? ' active' : ''}" data-ref-class-subclass="${i}">${escapeHtml(sub.name || '')}</button>`
+    ).join('');
+    parts.push(`<div class="class-subclass-picker">${buttons}</div>`);
+  }
+  if (subclass && subclass.descriptionHtml) {
+    parts.push(`<details class="ref-details" open><summary>Подкласс: ${escapeHtml(subclass.name || '')}</summary><div class="ref-details-body">${subclass.descriptionHtml}</div></details>`);
+  }
+  if (cls.descriptionHtml) {
+    parts.push(`<details class="ref-details" open><summary>Описание</summary><div class="ref-details-body">${cls.descriptionHtml}</div></details>`);
+  }
   const traits = cls.coreTraits || [];
   if (traits.length) {
-    parts.push(`<h4>${escapeHtml(cls.coreTraitsTitle || 'Ключевые атрибуты')}</h4>
-      <ul class="ref-bg-props class-traits-list">${traits.map(tr => `<li><b>${escapeHtml(tr.label)}:</b> ${escapeHtml(tr.value)}</li>`).join('')}</ul>`);
+    parts.push(`<details class="ref-details" open><summary>${escapeHtml(cls.coreTraitsTitle || 'Ключевые атрибуты')}</summary>
+      <div class="ref-details-body"><ul class="ref-bg-props class-traits-list">${traits.map(tr => `<li><b>${escapeHtml(tr.label)}:</b> ${escapeHtml(tr.value)}</li>`).join('')}</ul></div></details>`);
   }
   if (cls.becoming && (cls.becoming.title || (cls.becoming.sections || []).length)) {
     const sections = (cls.becoming.sections || []).map(sec =>
       `<p class="class-becoming-subtitle"><strong>${escapeHtml(sec.title)}</strong></p>${sec.html || ''}`
     ).join('');
-    parts.push(`<div class="class-becoming"><h4>${escapeHtml(cls.becoming.title || '')}</h4>${sections}</div>`);
+    parts.push(`<details class="ref-details"><summary>${escapeHtml(cls.becoming.title || 'Получение класса')}</summary><div class="ref-details-body">${sections}</div></details>`);
   }
   if (cls.tableHtml) {
-    parts.push(`<h4>Умения ${escapeHtml(cls.name || 'класса')}</h4><div class="class-table-wrap">${cls.tableHtml}</div>`);
+    parts.push(`<details class="ref-details" open><summary>Таблица умений</summary>
+      <div class="ref-details-body"><div class="class-table-wrap">${cls.tableHtml}</div></div></details>`);
   }
-  if ((cls.features || []).length) {
-    parts.push(`<h4>Классовые умения</h4>${cls.features.map(f => renderClassFeatureBlock(f)).join('')}`);
+  (cls.extras || []).forEach(extra => {
+    parts.push(`<details class="ref-details ref-extra-section"><summary>${escapeHtml(extra.title || '')}</summary>
+      <div class="ref-details-body">${extra.html || ''}</div></details>`);
+  });
+  const features = getClassDisplayFeatures(cls, subclass);
+  if (features.length) {
+    parts.push(`<details class="ref-details" open><summary>Классовые умения</summary>
+      <div class="ref-details-body class-features-list">${features.map(f => renderClassFeatureDetails(f, f.subclassName || '')).join('')}</div></details>`);
   }
   if ((cls.subclasses || []).length) {
-    parts.push(`<h4>Подклассы</h4>${cls.subclasses.map(sub => `
-      <div class="class-subclass">
-        <h4>${escapeHtml(sub.name || '')}</h4>
+    parts.push(`<h4 class="ref-section-title">Подклассы</h4>`);
+    parts.push(cls.subclasses.map(sub => `<details class="ref-details class-subclass-pool">
+      <summary>${escapeHtml(sub.name || '')}</summary>
+      <div class="ref-details-body">
         ${sub.descriptionHtml || ''}
         ${(sub.features || []).map(f => renderClassFeatureBlock(f, 'h5')).join('')}
-      </div>`).join('')}`);
-  }
-  return parts.join('');
-}
-
-function renderClassItem(cls) {
-  const subParts = [];
-  if (cls.primaryAbility) subParts.push(`Основная характеристика: ${cls.primaryAbility}`);
-  if (cls.hitDie) subParts.push(`Кость хитов: ${cls.hitDie}`);
-  return `
-    <div class="ref-item">
-      <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(cls.name)}${cls.nameEn ? ` <span class="ref-item-en">${escapeHtml(cls.nameEn)}</span>` : ''}</span>
-        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
-        <span class="ref-item-badge">${escapeHtml(cls.hitDie || 'Класс')}</span>
-      </button>
-      <div class="ref-item-body" hidden>
-        <div class="ref-meta">
-          <span><b>Источник:</b> ${escapeHtml(cls.source || '—')}</span>
-          ${cls.hitDie ? `<span><b>Кость хитов:</b> ${escapeHtml(cls.hitDie)}</span>` : ''}
-          ${cls.primaryAbility ? `<span><b>Основная характеристика:</b> ${escapeHtml(cls.primaryAbility)}</span>` : ''}
-        </div>
-        ${renderClassBody(cls)}
       </div>
-    </div>`;
+    </details>`).join(''));
+  }
+  parts.push(`<div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`);
+  return parts.join('');
 }
 
 /* ---------- Виды ---------- */
@@ -951,31 +1089,26 @@ function filterSpecies() {
   });
 }
 
-function renderSpeciesItem(sp) {
-  const subParts = [sp.creatureType, sp.size, sp.speed].filter(Boolean);
+function renderSpeciesDetail(id) {
+  const sp = SPECIES.find(s => s.id === id);
+  if (!sp) return renderSpeciesScreen();
   const params = sp.params || [];
   const features = sp.features || [];
   const variants = sp.variants || [];
-  return `
-    <div class="ref-item">
-      <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(sp.name)}${sp.nameEn ? ` <span class="ref-item-en">${escapeHtml(sp.nameEn)}</span>` : ''}</span>
-        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
-        <span class="ref-item-badge">${escapeHtml(sp.creatureType || 'Вид')}</span>
-      </button>
-      <div class="ref-item-body" hidden>
-        <div class="ref-meta">
-          <span><b>Источник:</b> ${escapeHtml(sp.source || '—')}</span>
-        </div>
-        ${params.length ? `<ul class="ref-bg-props species-params">${params.map(p => `<li><b>${escapeHtml(p.label)}:</b> ${escapeHtml(p.value)}</li>`).join('')}</ul>` : ''}
-        ${features.length ? `<div class="species-features">${features.map(f => f.html || '').join('')}</div>` : ''}
-        ${variants.length ? variants.map(v => `<div class="species-variant">
-          <h4>${escapeHtml(v.name || '')}</h4>
-          ${v.html || ''}
-          ${(v.features || []).map(f => f.html || '').join('')}
-        </div>`).join('') : ''}
-        ${sp.descriptionHtml ? `<div class="species-description">${sp.descriptionHtml}</div>` : ''}
+  return `${renderBackButton()}
+    <div class="ref-detail-card ref-item-body">
+      <h3 class="ref-detail-title">${escapeHtml(sp.name)}${sp.nameEn ? ` <span class="ref-item-en">${escapeHtml(sp.nameEn)}</span>` : ''}</h3>
+      <div class="ref-meta">
+        <span><b>Источник:</b> ${escapeHtml(sp.source || '—')}</span>
       </div>
+      ${params.length ? `<ul class="ref-bg-props species-params">${params.map(p => `<li><b>${escapeHtml(p.label)}:</b> ${escapeHtml(p.value)}</li>`).join('')}</ul>` : ''}
+      ${features.length ? `<div class="species-features">${features.map(f => f.html || '').join('')}</div>` : ''}
+      ${variants.length ? variants.map(v => `<div class="species-variant">
+        <h4>${escapeHtml(v.name || '')}</h4>
+        ${v.html || ''}
+        ${(v.features || []).map(f => f.html || '').join('')}
+      </div>`).join('') : ''}
+      ${sp.descriptionHtml ? `<div class="species-description">${sp.descriptionHtml}</div>` : ''}
     </div>`;
 }
 
@@ -990,6 +1123,10 @@ function renderEquipmentScreen() {
         <input type="text" id="ref-equipment-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       ${renderMultiSelect({ label: 'Категория', field: 'group', allLabel: 'Все категории', options: EQUIPMENT_GROUPS, selected: filters.group })}
+      ${renderMultiSelect({ label: 'Свойство оружия', field: 'property', allLabel: 'Любое свойство', options: EQUIPMENT_WEAPON_PROPERTIES, selected: filters.property })}
+      ${renderMultiSelect({ label: 'Свойство мастерства', field: 'mastery', allLabel: 'Любое мастерство', options: EQUIPMENT_WEAPON_MASTERIES, selected: filters.mastery })}
+      ${renderMultiSelect({ label: 'Категория доспеха', field: 'armor', allLabel: 'Любая категория', options: EQUIPMENT_ARMOR_CATEGORIES, selected: filters.armor })}
+      ${renderMultiSelect({ label: 'Инструменты', field: 'craftTool', allLabel: 'Любой инструмент', options: EQUIPMENT_CRAFTING_TOOLS, selected: filters.craftTool })}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -1005,6 +1142,10 @@ function filterEquipment() {
       if (!haystack.includes(query)) return false;
     }
     if (!hasAnySelected(filters.group, item.group)) return false;
+    if (!hasAnySelected(filters.property, item.weaponProperties || [])) return false;
+    if (!hasAnySelected(filters.mastery, item.weaponMastery || [])) return false;
+    if (!hasAnySelected(filters.armor, item.armorCategory || [])) return false;
+    if (!hasAnySelected(filters.craftTool, item.craftingTools || [])) return false;
     return true;
   });
 }
@@ -1236,6 +1377,61 @@ function renderItemCard(item) {
 }
 
 /* ---------- Сортировка списков ---------- */
+
+function sourceGroupLabel(source) {
+  return String(source || '').split(',')[0].trim();
+}
+
+function renderTileGroups(items, getGroup, orderList, gridClass, kind) {
+  const map = new Map();
+  items.forEach(item => {
+    const label = getGroup(item) || 'Прочее';
+    if (!map.has(label)) map.set(label, []);
+    map.get(label).push(item);
+  });
+  const orderIdx = label => {
+    const i = orderList.indexOf(label);
+    return i === -1 ? 9999 : i;
+  };
+  const keys = [...map.keys()].sort((a, b) => orderIdx(a) - orderIdx(b) || compareLocale(a, b));
+  return keys.map(label => `<section class="ref-tile-section">
+    <h4 class="ref-group-title">${escapeHtml(label)}</h4>
+    <div class="ref-tile-grid ${gridClass}">${map.get(label).map(it => renderTileButton(kind, it.id, it.name, it.nameEn)).join('')}</div>
+  </section>`).join('');
+}
+
+function sortFeatsList(items) {
+  const state = listSort.feats;
+  const dir = state.dir === 'desc' ? -1 : 1;
+  const catOrder = new Map(FEAT_CATEGORIES.map((c, i) => [String(c.id), i]));
+  const abilityOrder = new Map(['str', 'dex', 'con', 'int', 'wis', 'cha'].map((k, i) => [k, i]));
+  const abilityIdx = feat => {
+    let best = null;
+    (feat.abilities || []).forEach(k => {
+      if (abilityOrder.has(String(k))) {
+        const idx = abilityOrder.get(String(k));
+        if (best === null || idx < best) best = idx;
+      }
+    });
+    return best === null ? 9999 : best;
+  };
+  return [...items].sort((a, b) => {
+    let cmp = 0;
+    if (state.field === 'category') {
+      const ia = catOrder.has(String(a.category)) ? catOrder.get(String(a.category)) : 9999;
+      const ib = catOrder.has(String(b.category)) ? catOrder.get(String(b.category)) : 9999;
+      cmp = ia - ib;
+    } else if (state.field === 'ability') {
+      cmp = abilityIdx(a) - abilityIdx(b);
+    } else {
+      cmp = compareLocale(a.name, b.name);
+    }
+    if (cmp !== 0) return cmp * dir;
+    const nameCmp = compareLocale(a.name, b.name);
+    if (nameCmp !== 0) return nameCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
 
 const SPELL_SCHOOL_ORDER = new Map(SPELL_SCHOOLS.map((opt, i) => [String(opt.id), i]));
 const ITEM_TYPE_ORDER = new Map(ITEM_TYPES.map((opt, i) => [String(opt.id), i]));
@@ -1574,28 +1770,33 @@ function updateRefItemsList() {
   if (!listEl) return;
 
   if (currentTab === 'feats') {
-    const items = filterFeats();
+    const items = sortFeatsList(filterFeats());
     if (countEl) countEl.textContent = `Найдено черт: ${items.length}`;
-    listEl.innerHTML = items.length
-      ? items.map(renderFeatItem).join('')
-      : '<div class="empty">Черты не найдены</div>';
+    const byCat = new Map();
+    items.forEach(f => {
+      if (!byCat.has(f.category)) byCat.set(f.category, []);
+      byCat.get(f.category).push(f);
+    });
+    const html = FEAT_CATEGORIES.map(cat => {
+      const list = byCat.get(cat.id);
+      if (!list || !list.length) return '';
+      return `<section class="ref-tile-section">
+        <h4 class="ref-group-title">${escapeHtml(cat.label)}</h4>
+        <div class="ref-tile-grid ref-tile-grid-3">${list.map(f => renderTileButton('feats', f.id, f.name, f.nameEn)).join('')}</div>
+      </section>`;
+    }).join('');
+    listEl.innerHTML = items.length ? html : '<div class="empty">Черты не найдены</div>';
   } else if (currentTab === 'backgrounds') {
     const items = filterBackgrounds();
     if (countEl) countEl.textContent = `Найдено предысторий: ${items.length}`;
     listEl.innerHTML = items.length
-      ? items.map(renderBackgroundItem).join('')
+      ? renderTileGroups(items, bg => sourceGroupLabel(bg.source), SOURCE_ORDER, 'ref-tile-grid-3', 'backgrounds')
       : '<div class="empty">Предыстории не найдены</div>';
-  } else if (currentTab === 'classes') {
-    const items = filterClasses();
-    if (countEl) countEl.textContent = `Найдено классов: ${items.length}`;
-    listEl.innerHTML = items.length
-      ? items.map(renderClassItem).join('')
-      : '<div class="empty">Классы не найдены</div>';
   } else if (currentTab === 'species') {
     const items = filterSpecies();
     if (countEl) countEl.textContent = `Найдено видов: ${items.length}`;
     listEl.innerHTML = items.length
-      ? items.map(renderSpeciesItem).join('')
+      ? renderTileGroups(items, sp => sourceGroupLabel(sp.source), SOURCE_ORDER, 'ref-tile-grid-4', 'species')
       : '<div class="empty">Виды не найдены</div>';
   } else if (currentTab === 'equipment') {
     const items = filterEquipment();
