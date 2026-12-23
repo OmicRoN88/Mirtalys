@@ -30,7 +30,8 @@ const TABS = [
   { id: 'feats',       name: 'Черты' },
   { id: 'backgrounds', name: 'Предыстории' },
   { id: 'spells',      name: 'Заклинания' },
-  { id: 'items',       name: 'Магические предметы' }
+  { id: 'items',       name: 'Магические предметы' },
+  { id: 'bestiary',    name: 'Бестиарий' }
 ];
 
 const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
@@ -41,6 +42,12 @@ let refContent = null;
 let currentTab = 'diseases';
 let subView = null; // { type: 'crit'|'wild', key }
 
+// Бестиарий: большой модуль данных подключается лениво при первом открытии вкладки
+let bestiaryModule = null;
+let bestiaryById = new Map();
+let bestiaryLoading = null;
+let bestiarySearchTimer = null;
+
 const listFilters = {
   feats: { query: '', category: 'all' },
   backgrounds: { query: '', ability: 'all' },
@@ -50,6 +57,10 @@ const listFilters = {
   },
   items: {
     query: '', type: [], rarity: [], class: [], attunement: [], weapon: [], armor: [], tool: []
+  },
+  bestiary: {
+    query: '', edition: [], size: [], type: [], cr: [], habitat: [], treasure: [],
+    unique: [], languages: [], speed: []
   }
 };
 
@@ -152,6 +163,13 @@ function ensureWindow() {
     const head = e.target.closest('.ref-item-head');
     if (head) {
       const body = head.parentElement.querySelector('.ref-item-body');
+      if (body && body.dataset.bestiaryBody && !body.dataset.bestiaryLoaded) {
+        const monster = bestiaryById.get(body.dataset.bestiaryBody);
+        if (monster) {
+          body.innerHTML = renderBestiaryBody(monster);
+          body.dataset.bestiaryLoaded = '1';
+        }
+      }
       if (body) body.hidden = !body.hidden;
       return;
     }
@@ -230,6 +248,14 @@ function ensureWindow() {
     const filters = listFilters[currentTab];
     if (!filters) return;
     filters.query = search.value;
+    if (currentTab === 'bestiary') {
+      if (bestiarySearchTimer) clearTimeout(bestiarySearchTimer);
+      bestiarySearchTimer = setTimeout(() => {
+        bestiarySearchTimer = null;
+        if (currentTab === 'bestiary') updateRefItemsList();
+      }, 180);
+      return;
+    }
     updateRefItemsList();
   });
 
@@ -316,7 +342,40 @@ function renderTab(id) {
   } else if (id === 'items') {
     refContent.innerHTML = renderItemsScreen();
     updateRefItemsList();
+  } else if (id === 'bestiary') {
+    if (!bestiaryModule) {
+      refContent.innerHTML = '<div class="ref-soon">Загрузка бестиария…</div>';
+      loadBestiaryModule().then(ok => {
+        if (currentTab !== 'bestiary') return;
+        if (!ok) {
+          refContent.innerHTML = '<div class="ref-soon">Не удалось загрузить данные бестиария.</div>';
+          return;
+        }
+        renderTab('bestiary');
+      });
+      return;
+    }
+    refContent.innerHTML = renderBestiaryScreen();
+    updateRefItemsList();
   }
+}
+
+function loadBestiaryModule() {
+  if (bestiaryModule) return Promise.resolve(true);
+  if (!bestiaryLoading) {
+    bestiaryLoading = import('./bestiary-data.js')
+      .then(mod => {
+        bestiaryModule = mod;
+        bestiaryById = new Map(mod.BESTIARY.map(m => [m.id, m]));
+        return true;
+      })
+      .catch(err => {
+        console.error('Не удалось загрузить бестиарий:', err);
+        bestiaryLoading = null;
+        return false;
+      });
+  }
+  return bestiaryLoading;
 }
 
 function renderDiseases() {
@@ -610,6 +669,12 @@ SPELL_SCHOOLS.forEach(school => { SPELL_SCHOOL_LABELS[school.id] = school.label;
 const SPELL_CLASS_LABELS = {};
 SPELL_CLASSES.forEach(cls => { SPELL_CLASS_LABELS[cls.id] = cls.label; });
 
+function renderEditionBadge(entry) {
+  return entry && entry.edition === '5e'
+    ? ' <span class="ref-edition-badge" title="Редакция 2014 года (5e)">5e</span>'
+    : '';
+}
+
 function renderSpellsScreen() {
   const filters = listFilters.spells;
   const levelOptions = SPELL_LEVEL_LABELS.map((label, index) => ({ id: String(index), label }));
@@ -671,7 +736,7 @@ function renderSpellItem(spell) {
   return `
     <div class="ref-item">
       <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(spell.name)}${spell.nameEn ? ` <span class="ref-item-en">${escapeHtml(spell.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-title">${escapeHtml(spell.name)}${spell.nameEn ? ` <span class="ref-item-en">${escapeHtml(spell.nameEn)}</span>` : ''}${renderEditionBadge(spell)}</span>
         <span class="ref-item-sub">${escapeHtml(levelLabel)} · ${escapeHtml(schoolLabel)}</span>
         <span class="ref-item-badge">${escapeHtml(levelLabel)}</span>
       </button>
@@ -758,7 +823,7 @@ function renderItemCard(item) {
   return `
     <div class="ref-item">
       <button type="button" class="ref-item-head ref-list-head">
-        <span class="ref-item-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}</span>
+        <span class="ref-item-title">${escapeHtml(item.name)}${item.nameEn ? ` <span class="ref-item-en">${escapeHtml(item.nameEn)}</span>` : ''}${renderEditionBadge(item)}</span>
         <span class="ref-item-sub">${escapeHtml(typeLabel)} · ${escapeHtml(rarityLabel)}</span>
         <span class="ref-item-badge">${escapeHtml(rarityLabel)}</span>
       </button>
@@ -768,6 +833,203 @@ function renderItemCard(item) {
         ${props.length ? `<ul class="ref-bg-props">${props.join('')}</ul>` : ''}
         ${item.html || ''}
       </div>
+    </div>`;
+}
+
+/* ---------- Бестиарий ---------- */
+
+function bestiaryLabel(list, id) {
+  const item = list.find(opt => String(opt.id) === String(id));
+  return item ? item.label : String(id);
+}
+
+function bestiaryLabels(list, ids) {
+  if (!Array.isArray(ids)) return ids ? bestiaryLabel(list, ids) : '';
+  return ids.map(id => bestiaryLabel(list, id)).join(', ');
+}
+
+function bestiarySizeLabel(size) {
+  return Array.isArray(size)
+    ? size.map(id => bestiaryLabel(bestiaryModule.BESTIARY_SIZES, id)).join(' / ')
+    : bestiaryLabel(bestiaryModule.BESTIARY_SIZES, size);
+}
+
+function bestiaryTypeLabel(type) {
+  return Array.isArray(type)
+    ? type.map(id => bestiaryLabel(bestiaryModule.BESTIARY_TYPES, id)).join(' / ')
+    : bestiaryLabel(bestiaryModule.BESTIARY_TYPES, type);
+}
+
+function formatAbilityMod(score) {
+  const mod = Math.floor((Number(score) - 10) / 2);
+  return `${mod >= 0 ? '+' : ''}${mod}`;
+}
+
+function renderBestiaryScreen() {
+  const filters = listFilters.bestiary;
+  const m = bestiaryModule;
+  return `
+    <div class="ref-filters ref-filters-bestiary">
+      <div class="field ref-search-field">
+        <label for="ref-bestiary-search">Поиск по названию</label>
+        <input type="text" id="ref-bestiary-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Goblin или Гоблин">
+      </div>
+      ${renderMultiSelect({ label: 'Редакция', field: 'edition', allLabel: 'Все редакции', options: m.BESTIARY_EDITIONS, selected: filters.edition })}
+      ${renderMultiSelect({ label: 'Размер', field: 'size', allLabel: 'Все размеры', options: m.BESTIARY_SIZES, selected: filters.size })}
+      ${renderMultiSelect({ label: 'Тип', field: 'type', allLabel: 'Все типы', options: m.BESTIARY_TYPES, selected: filters.type })}
+      ${renderMultiSelect({ label: 'Опасность', field: 'cr', allLabel: 'Любая опасность', options: m.BESTIARY_CHALLENGES, selected: filters.cr })}
+      ${renderMultiSelect({ label: 'Среда обитания', field: 'habitat', allLabel: 'Любая среда', options: m.BESTIARY_HABITATS, selected: filters.habitat })}
+      ${renderMultiSelect({ label: 'Сокровища', field: 'treasure', allLabel: 'Любые сокровища', options: m.BESTIARY_TREASURES, selected: filters.treasure })}
+      ${renderMultiSelect({ label: 'Именной НИП', field: 'unique', allLabel: 'Любой', options: m.BESTIARY_UNIQUE, selected: filters.unique })}
+      ${renderMultiSelect({ label: 'Языки', field: 'languages', allLabel: 'Любые языки', options: m.BESTIARY_LANGUAGES, selected: filters.languages })}
+      ${renderMultiSelect({ label: 'Скорость', field: 'speed', allLabel: 'Любая скорость', options: m.BESTIARY_SPEEDS, selected: filters.speed })}
+    </div>
+    <div class="ref-count" data-ref-count></div>
+    <div data-ref-items-list></div>
+    <div class="ref-attribution">${escapeHtml(SRD_ATTRIBUTION)}</div>`;
+}
+
+function filterBestiary() {
+  const filters = listFilters.bestiary;
+  const query = filters.query.trim().toLowerCase();
+  const all = bestiaryModule ? bestiaryModule.BESTIARY : [];
+  return all.filter(monster => {
+    if (query) {
+      const haystack = `${monster.name || ''} ${monster.nameEn || ''}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    if (!hasAnySelected(filters.edition, monster.edition)) return false;
+    if (filters.size.length) {
+      const sizes = Array.isArray(monster.size) ? monster.size : [monster.size];
+      let ok = filters.size.some(id => sizes.includes(id));
+      if (!ok && sizes.includes('small_or_medium') && filters.size.some(id => id === 'small' || id === 'medium')) ok = true;
+      if (!ok) return false;
+    }
+    if (!hasAnySelected(filters.type, monster.type)) return false;
+    if (!hasAnySelected(filters.cr, monster.cr)) return false;
+    if (filters.habitat.length) {
+      const habitats = monster.habitats || [];
+      const ok = filters.habitat.some(id => habitats.includes(id))
+        || (habitats.includes('any') && filters.habitat.some(id => id !== 'any'));
+      if (!ok) return false;
+    }
+    if (filters.treasure.length) {
+      const treasures = monster.treasures || [];
+      const ok = filters.treasure.some(id => treasures.includes(id))
+        || (treasures.includes('any') && filters.treasure.some(id => id !== 'any'));
+      if (!ok) return false;
+    }
+    if (filters.unique.length) {
+      const uniqueId = monster.unique ? 'yes' : 'no';
+      if (!filters.unique.includes(uniqueId)) return false;
+    }
+    if (filters.languages.length) {
+      const langs = (monster.languages || []).map(String);
+      if (!filters.languages.some(id => langs.includes(String(id)))) return false;
+    }
+    if (filters.speed.length) {
+      const speeds = monster.speeds || [];
+      const noSpeeds = monster.noSpeeds || [];
+      const ok = filters.speed.some(id => {
+        if (id.startsWith('no_')) {
+          const mode = id.slice(3);
+          return noSpeeds.length ? noSpeeds.includes(mode) : !speeds.includes(mode);
+        }
+        return speeds.includes(id);
+      });
+      if (!ok) return false;
+    }
+    return true;
+  });
+}
+
+function renderBestiaryItem(monster) {
+  const sizeLabel = bestiarySizeLabel(monster.size);
+  const typeLabel = bestiaryTypeLabel(monster.type);
+  const subParts = [typeLabel, sizeLabel, `ОП ${monster.cr}`];
+  if (monster.unique) subParts.push('именной НИП');
+  return `
+    <div class="ref-item ref-item-bestiary">
+      <button type="button" class="ref-item-head ref-list-head">
+        <span class="ref-item-title">${escapeHtml(monster.name)}${monster.nameEn ? ` <span class="ref-item-en">${escapeHtml(monster.nameEn)}</span>` : ''} <span class="ref-edition-badge" title="Редакция ${escapeAttr(monster.edition)}">${escapeHtml(monster.edition)}</span></span>
+        <span class="ref-item-sub">${escapeHtml(subParts.join(' · '))}</span>
+        <span class="ref-item-badge">ОП ${escapeHtml(monster.cr)}</span>
+      </button>
+      <div class="ref-item-body" hidden data-bestiary-body="${escapeAttr(monster.id)}"></div>
+    </div>`;
+}
+
+function renderBestiaryBody(monster) {
+  const m = bestiaryModule;
+  const st = monster.stats || {};
+  const meta = [];
+  if (monster.source) meta.push(`<span><b>Источник:</b> ${escapeHtml(monster.source)}</span>`);
+  meta.push(`<span><b>Редакция:</b> ${escapeHtml(monster.edition)}</span>`);
+  const habitatText = st.habitatText || bestiaryLabels(m.BESTIARY_HABITATS, monster.habitats);
+  if (habitatText) meta.push(`<span><b>Среда обитания:</b> ${escapeHtml(habitatText)}</span>`);
+  const treasureText = st.treasureText || bestiaryLabels(m.BESTIARY_TREASURES, monster.treasures);
+  if (treasureText) meta.push(`<span><b>Сокровища:</b> ${escapeHtml(treasureText)}</span>`);
+  if (monster.unique) meta.push('<span><b>Именной НИП:</b> да</span>');
+  const languagesText = st.languagesText || bestiaryLabels(m.BESTIARY_LANGUAGES, monster.languages);
+  if (languagesText) meta.push(`<span><b>Языки:</b> ${escapeHtml(languagesText)}</span>`);
+
+  const props = [];
+  if (st.acText || st.ac != null) {
+    props.push(`<li><b>Класс Защиты:</b> ${escapeHtml(String(st.acText != null ? st.acText : st.ac))}</li>`);
+  }
+  if (st.hp != null) {
+    const hpFormula = st.hpFormula ? ` (${st.hpFormula})` : '';
+    const ini = st.initiative ? ` · Инициатива ${st.initiative}${st.initiativePassive != null ? ` (${st.initiativePassive})` : ''}` : '';
+    props.push(`<li><b>Хиты:</b> ${escapeHtml(String(st.hp) + hpFormula + ini)}</li>`);
+  } else if (st.initiative) {
+    props.push(`<li><b>Инициатива:</b> ${escapeHtml(st.initiative)}${st.initiativePassive != null ? ` (${escapeHtml(String(st.initiativePassive))})` : ''}</li>`);
+  }
+  if (st.speedText) props.push(`<li><b>Скорость:</b> ${escapeHtml(st.speedText)}</li>`);
+  if (st.skills && st.skills.length) {
+    props.push(`<li><b>Навыки:</b> ${escapeHtml(st.skills.map(sk => `${sk.name} ${sk.bonus}`).join(', '))}</li>`);
+  }
+  if (st.damageVulnerabilities) props.push(`<li><b>Уязвимость к урону:</b> ${escapeHtml(st.damageVulnerabilities)}</li>`);
+  if (st.damageResistances) props.push(`<li><b>Сопротивление урону:</b> ${escapeHtml(st.damageResistances)}</li>`);
+  if (st.damageImmunities) props.push(`<li><b>Иммунитет к урону:</b> ${escapeHtml(st.damageImmunities)}</li>`);
+  if (st.conditionImmunities) props.push(`<li><b>Иммунитет к состояниям:</b> ${escapeHtml(st.conditionImmunities)}</li>`);
+  if (st.senses) {
+    const passive = st.passivePerception != null && !/пассивное\s+Восприятие/i.test(st.senses)
+      ? `, пассивное Восприятие ${st.passivePerception}` : '';
+    props.push(`<li><b>Чувства:</b> ${escapeHtml(st.senses + passive)}</li>`);
+  }
+  if (st.crText) props.push(`<li><b>Опасность:</b> ${escapeHtml(st.crText)}</li>`);
+  else if (monster.cr) props.push(`<li><b>Опасность:</b> ${escapeHtml(monster.cr)}</li>`);
+  if (st.pb) props.push(`<li><b>Бонус мастерства:</b> ${escapeHtml(st.pb)}</li>`);
+  if (st.equipmentText) props.push(`<li><b>Снаряжение:</b> ${escapeHtml(st.equipmentText)}</li>`);
+
+  const abilDefs = [
+    ['str', 'СИЛ'], ['dex', 'ЛОВ'], ['con', 'ТЕЛ'], ['int', 'ИНТ'], ['wis', 'МДР'], ['cha', 'ХАР']
+  ];
+  const abilities = st.abilities || {};
+  const saves = st.saves || {};
+  const abilityTable = `
+    <table class="beast-abilities">
+      <thead><tr><th></th>${abilDefs.map(([, label]) => `<th>${label}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><th>Значение</th>${abilDefs.map(([key]) => `<td>${escapeHtml(String(abilities[key] != null ? abilities[key] : 10))}</td>`).join('')}</tr>
+        <tr><th>Модификатор</th>${abilDefs.map(([key]) => `<td>${escapeHtml(formatAbilityMod(abilities[key] != null ? abilities[key] : 10))}</td>`).join('')}</tr>
+        <tr><th>Спасбросок</th>${abilDefs.map(([key]) => `<td>${escapeHtml(saves[key] || formatAbilityMod(abilities[key] != null ? abilities[key] : 10))}</td>`).join('')}</tr>
+      </tbody>
+    </table>`;
+
+  const sectionsHtml = (monster.sections || []).map(sec => `
+    <div class="beast-section">
+      <h4>${escapeHtml(sec.title || '')}</h4>
+      ${(sec.items || []).map(it => it.html || '').join('')}
+    </div>`).join('');
+
+  return `
+    <div class="ref-meta">${meta.join('')}</div>
+    <div class="beast-statblock">
+      ${st.typeLine ? `<div class="ref-item-type-line">${escapeHtml(st.typeLine)}</div>` : ''}
+      <ul class="beast-props">${props.join('')}</ul>
+      ${abilityTable}
+      ${sectionsHtml}
     </div>`;
 }
 
@@ -801,6 +1063,13 @@ function updateRefItemsList() {
     listEl.innerHTML = items.length
       ? items.map(renderItemCard).join('')
       : '<div class="empty">Предметы не найдены</div>';
+  } else if (currentTab === 'bestiary') {
+    if (!bestiaryModule) return;
+    const monsters = filterBestiary();
+    if (countEl) countEl.textContent = `Найдено существ: ${monsters.length}`;
+    listEl.innerHTML = monsters.length
+      ? monsters.map(renderBestiaryItem).join('')
+      : '<div class="empty">Существа не найдены</div>';
   }
 }
 

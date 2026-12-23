@@ -1412,6 +1412,19 @@ button.warn:hover { background: #d08030; }
 .ref-item-body p { margin-bottom: 10px; }
 .ref-item-body strong { color: var(--gold); }
 .ref-item-en { color: var(--text-dim); font-weight: 400; font-size: 0.85em; }
+.ref-edition-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(230, 180, 80, 0.16);
+  color: var(--gold);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.2px;
+  vertical-align: middle;
+}
 .ref-item-body table {
   width: 100%;
   border-collapse: collapse;
@@ -2476,4 +2489,70 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
   .ref-filters-spells, .ref-filters-items { grid-template-columns: 1fr; }
   .ref-filters-spells .ref-search-field,
   .ref-filters-items .ref-search-field { grid-column: auto; }
+}
+
+/* ---------- Справочники: бестиарий ---------- */
+
+.ref-filters-bestiary {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.ref-filters-bestiary .ref-search-field { grid-column: span 2; }
+.beast-props {
+  margin: 0 0 10px;
+  padding-left: 0;
+  list-style: none;
+}
+.beast-props li {
+  margin-bottom: 5px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.beast-props b { color: var(--gold); }
+.beast-abilities {
+  margin: 8px 0 12px;
+  width: 100%;
+  border-collapse: collapse;
+}
+.beast-abilities th,
+.beast-abilities td {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.82rem;
+}
+.beast-abilities thead th {
+  background: var(--panel);
+  color: var(--accent);
+}
+.beast-abilities tbody th {
+  text-align: left;
+  background: transparent;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.beast-section { margin-top: 10px; }
+.beast-section h4 {
+  margin: 10px 0 6px;
+  font-size: 0.9rem;
+  color: var(--gold);
+}
+.beast-section p {
+  margin-bottom: 8px;
+  line-height: 1.5;
+  font-size: 0.9rem;
+}
+.beast-section ul,
+.beast-section ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.beast-section li { margin-bottom: 4px; }
+.beast-section table { margin-bottom: 8px; }
+@media (max-width: 640px) {
+  .ref-filters-bestiary { grid-template-columns: 1fr; }
+  .ref-filters-bestiary .ref-search-field { grid-column: auto; }
+  .beast-abilities th,
+  .beast-abilities td { padding: 3px 3px; font-size: 0.72rem; }
 }
