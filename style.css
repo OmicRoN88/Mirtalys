@@ -1344,26 +1344,79 @@ button.warn:hover { background: #d08030; }
    ============================================================ */
 
 .ref-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  position: relative;
   margin-bottom: 16px;
+  z-index: 30;
 }
-.ref-tab {
+.ref-tabs-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   background: var(--panel-2);
   border: 1px solid var(--border);
-  color: var(--text-dim);
+  color: var(--text);
   border-radius: 10px;
-  padding: 10px 16px;
-  font-size: 0.9rem;
+  padding: 9px 14px;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.ref-tabs-toggle:hover { border-color: var(--accent); }
+.ref-tabs-bars {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 18px;
+  flex: 0 0 auto;
+}
+.ref-tabs-bars span {
+  display: block;
+  height: 2px;
+  width: 100%;
+  border-radius: 2px;
+  background: currentColor;
+}
+.ref-tabs-current { font-weight: 600; }
+.ref-tabs-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: min(560px, calc(100vw - 64px));
+  max-height: min(60vh, 430px);
+  overflow-y: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.ref-tabs.open .ref-tabs-menu { display: grid; }
+.ref-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-dim);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  text-align: left;
   cursor: pointer;
   transition: all 0.2s;
 }
-.ref-tab:hover { color: var(--text); border-color: var(--accent); }
+.ref-tab:hover { color: var(--text); border-color: var(--accent); background: var(--panel); }
 .ref-tab.active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+@media (max-width: 640px) {
+  .ref-tabs-menu {
+    grid-template-columns: 1fr;
+    width: min(320px, calc(100vw - 48px));
+  }
 }
 .ref-soon {
   padding: 24px;
@@ -2556,3 +2609,84 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
   .beast-abilities th,
   .beast-abilities td { padding: 3px 3px; font-size: 0.72rem; }
 }
+
+/* ---------- Справочники: сортировка, действия мультифильтров, безделушки ---------- */
+
+.ref-sort-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.ref-sort-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ref-sort-dir {
+  flex: 0 0 auto;
+  min-width: 38px;
+  padding: 8px 10px;
+  font-size: 1rem;
+  line-height: 1;
+}
+.ref-ms-actions {
+  display: flex;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: -6px;
+  background: var(--panel-2);
+  z-index: 1;
+}
+.field .ref-ms-action {
+  flex: 1 1 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.2s, color 0.2s;
+}
+.field .ref-ms-action:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.trinket-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.trinket-roll-btn {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.trinket-roll-btn:hover { background: var(--accent-hover); }
+.trinket-result {
+  flex: 1 1 260px;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.trinket-result b { color: var(--gold); }
+.trinket-result-empty { color: var(--text-dim); }
+.trinkets-table td:first-child { width: 70px; }
+.trinkets-table tbody tr.trinket-row-active { background: rgba(230, 180, 80, 0.14); }
+.trinkets-table tbody tr.trinket-row-active td { color: var(--text); }

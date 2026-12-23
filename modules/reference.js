@@ -19,19 +19,26 @@ import {
   ITEMS, ITEM_TYPES, ITEM_RARITIES, ITEM_CLASSES, ITEM_ATTUNEMENTS,
   ITEM_WEAPONS, ITEM_ARMORS, ITEM_TOOLS
 } from './items-data.js';
+import { TRINKETS } from './trinkets-data.js';
 import { SRD_ATTRIBUTION } from './dnd-sources.js';
 
 const TABS = [
-  { id: 'diseases',    name: 'Болезни' },
-  { id: 'crits',       name: 'Крит. провалы' },
-  { id: 'conditions',  name: 'Состояния' },
-  { id: 'wild',        name: 'Дикая магия' },
-  { id: 'chase',       name: 'Погоня' },
-  { id: 'feats',       name: 'Черты' },
-  { id: 'backgrounds', name: 'Предыстории' },
   { id: 'spells',      name: 'Заклинания' },
   { id: 'items',       name: 'Магические предметы' },
-  { id: 'bestiary',    name: 'Бестиарий' }
+  { id: 'equipment',   name: 'Снаряжение', soon: true },
+  { id: 'trinkets',    name: 'Безделушки' },
+  { id: 'bestiary',    name: 'Бестиарий' },
+  { id: 'classes',     name: 'Классы', soon: true },
+  { id: 'species',     name: 'Виды', soon: true },
+  { id: 'feats',       name: 'Черты' },
+  { id: 'backgrounds', name: 'Предыстории' },
+  { id: 'conditions',  name: 'Состояния' },
+  { id: 'diseases',    name: 'Болезни' },
+  { id: 'mechanics',   name: 'Игровые механики', soon: true },
+  { id: 'spellcircles', name: 'Круг. закл.', soon: true },
+  { id: 'chase',       name: 'Погоня' },
+  { id: 'wild',        name: 'Дикая магия' },
+  { id: 'crits',       name: 'Крит. провалы' }
 ];
 
 const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
@@ -39,7 +46,7 @@ const CHASE_STORAGE_KEY = 'mirtalis_chase_progress_v1';
 let refWindow = null;
 let refTabsEl = null;
 let refContent = null;
-let currentTab = 'diseases';
+let currentTab = 'spells';
 let subView = null; // { type: 'crit'|'wild', key }
 
 // Бестиарий: большой модуль данных подключается лениво при первом открытии вкладки
@@ -47,6 +54,35 @@ let bestiaryModule = null;
 let bestiaryById = new Map();
 let bestiaryLoading = null;
 let bestiarySearchTimer = null;
+
+// Безделушки: последний выпавший результат (в рамках сессии)
+let lastTrinketIndex = null;
+
+// Сортировка списков (по разделам)
+const listSort = {
+  spells: { field: 'name', dir: 'asc' },
+  items: { field: 'name', dir: 'asc' },
+  bestiary: { field: 'name', dir: 'asc' }
+};
+
+const SORT_OPTIONS = {
+  spells: [
+    { id: 'name', label: 'Название' },
+    { id: 'level', label: 'Уровень' },
+    { id: 'school', label: 'Школа' }
+  ],
+  items: [
+    { id: 'name', label: 'Название' },
+    { id: 'type', label: 'Тип' },
+    { id: 'rarity', label: 'Редкость' }
+  ],
+  bestiary: [
+    { id: 'name', label: 'Название' },
+    { id: 'cr', label: 'Опасность' },
+    { id: 'type', label: 'Тип' },
+    { id: 'size', label: 'Размер' }
+  ]
+};
 
 const listFilters = {
   feats: { query: '', category: 'all' },
@@ -125,29 +161,102 @@ function ensureWindow() {
   closeBtn.className = 'modal-close';
   closeBtn.textContent = '×';
   closeBtn.setAttribute('data-close', '');
-  closeBtn.addEventListener('click', () => { refWindow.style.display = 'none'; });
+  closeBtn.addEventListener('click', () => {
+    setTabsMenuOpen(false);
+    refWindow.style.display = 'none';
+  });
 
   const title = document.createElement('h2');
   title.textContent = 'Справочники';
 
   refTabsEl = document.createElement('div');
   refTabsEl.className = 'ref-tabs';
+
+  const tabsToggle = document.createElement('button');
+  tabsToggle.type = 'button';
+  tabsToggle.className = 'ref-tabs-toggle';
+  tabsToggle.setAttribute('aria-expanded', 'false');
+  tabsToggle.setAttribute('aria-controls', 'ref-tabs-menu');
+  tabsToggle.innerHTML = '<span class="ref-tabs-bars" aria-hidden="true"><span></span><span></span><span></span></span><span class="ref-tabs-current"></span>';
+  tabsToggle.addEventListener('click', e => {
+    e.stopPropagation();
+    setTabsMenuOpen(!refTabsEl.classList.contains('open'));
+  });
+  refTabsEl.appendChild(tabsToggle);
+
+  const tabsMenu = document.createElement('div');
+  tabsMenu.className = 'ref-tabs-menu';
+  tabsMenu.id = 'ref-tabs-menu';
   TABS.forEach(t => {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'ref-tab';
     b.dataset.tab = t.id;
-    b.textContent = t.soon ? `${t.name} (скоро)` : t.name;
+    b.textContent = t.name;
     b.addEventListener('click', () => {
       subView = null;
+      setTabsMenuOpen(false);
       renderTab(t.id);
     });
-    refTabsEl.appendChild(b);
+    tabsMenu.appendChild(b);
   });
+  refTabsEl.appendChild(tabsMenu);
 
   refContent = document.createElement('div');
   refContent.className = 'ref-content';
   // Делегирование: раскрытие строк, переходы внутри справочников, погоня
   refContent.addEventListener('click', e => {
+    const msAction = e.target.closest('[data-ref-ms-action]');
+    if (msAction) {
+      const details = msAction.closest('.ref-ms');
+      if (!details) return;
+      const checkboxes = [...details.querySelectorAll('input[type="checkbox"]')];
+      const field = checkboxes.length ? checkboxes[0].dataset.refFilter : null;
+      const filters = listFilters[currentTab];
+      if (!field || !filters || !Array.isArray(filters[field])) return;
+      if (msAction.dataset.refMsAction === 'all') {
+        checkboxes.forEach(cb => { cb.checked = true; });
+        filters[field] = checkboxes.map(cb => cb.value);
+      } else {
+        checkboxes.forEach(cb => { cb.checked = false; });
+        filters[field] = [];
+      }
+      const summary = details.querySelector('summary');
+      if (summary) summary.textContent = getMultiSelectSummaryText(details);
+      details.open = false;
+      updateRefItemsList();
+      return;
+    }
+
+    const sortDirBtn = e.target.closest('[data-ref-sort-dir]');
+    if (sortDirBtn) {
+      const state = listSort[currentTab];
+      if (!state) return;
+      state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+      const asc = state.dir === 'asc';
+      sortDirBtn.textContent = asc ? '↑' : '↓';
+      sortDirBtn.title = asc ? 'По возрастанию' : 'По убыванию';
+      sortDirBtn.setAttribute('aria-label', asc ? 'По возрастанию' : 'По убыванию');
+      updateRefItemsList();
+      return;
+    }
+
+    const trinketBtn = e.target.closest('[data-trinket-roll]');
+    if (trinketBtn) {
+      if (!TRINKETS.length) return;
+      lastTrinketIndex = Math.floor(Math.random() * TRINKETS.length);
+      const item = TRINKETS[lastTrinketIndex];
+      const resultEl = refContent.querySelector('[data-trinket-result]');
+      if (resultEl) {
+        resultEl.classList.remove('trinket-result-empty');
+        resultEl.innerHTML = `<b>Выпало: ${escapeHtml(item.roll)}</b> — ${escapeHtml(item.text)}`;
+      }
+      refContent.querySelectorAll('.trinkets-table tbody tr').forEach(tr => {
+        tr.classList.toggle('trinket-row-active', tr.dataset.trinketIndex === String(lastTrinketIndex));
+      });
+      return;
+    }
+
     const msSummary = e.target.closest('.ref-ms > summary');
     if (msSummary) {
       const current = msSummary.parentElement;
@@ -260,6 +369,15 @@ function ensureWindow() {
   });
 
   refContent.addEventListener('change', e => {
+    const sortSelect = e.target.closest('[data-ref-sort]');
+    if (sortSelect) {
+      const state = listSort[sortSelect.dataset.refSort];
+      if (!state) return;
+      state.field = sortSelect.value;
+      updateRefItemsList();
+      return;
+    }
+
     const filterControl = e.target.closest('[data-ref-filter]');
     if (filterControl) {
       const filters = listFilters[currentTab];
@@ -296,9 +414,15 @@ function ensureWindow() {
     renderTab('chase');
   });
 
-  // Клик по затемнению закрывает окно
+  // Клик по затемнению закрывает окно; клик вне меню разделов — закрывает меню
   refWindow.addEventListener('click', e => {
+    if (!e.target.closest('.ref-tabs')) setTabsMenuOpen(false);
     if (e.target === refWindow) refWindow.style.display = 'none';
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && refTabsEl && refTabsEl.classList.contains('open')) {
+      setTabsMenuOpen(false);
+    }
   });
 
   box.appendChild(closeBtn);
@@ -311,6 +435,13 @@ function ensureWindow() {
 
 /* ---------- Рендер вкладок ---------- */
 
+function setTabsMenuOpen(open) {
+  if (!refTabsEl) return;
+  refTabsEl.classList.toggle('open', !!open);
+  const toggle = refTabsEl.querySelector('.ref-tabs-toggle');
+  if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
 function renderTab(id) {
   currentTab = id;
   refTabsEl.querySelectorAll('.ref-tab').forEach(b => {
@@ -319,6 +450,8 @@ function renderTab(id) {
 
   const tab = TABS.find(t => t.id === id);
   if (!tab) return;
+  const currentLabel = refTabsEl.querySelector('.ref-tabs-current');
+  if (currentLabel) currentLabel.textContent = tab.name;
 
   if (tab.soon) {
     refContent.innerHTML =
@@ -342,6 +475,8 @@ function renderTab(id) {
   } else if (id === 'items') {
     refContent.innerHTML = renderItemsScreen();
     updateRefItemsList();
+  } else if (id === 'trinkets') {
+    refContent.innerHTML = renderTrinkets();
   } else if (id === 'bestiary') {
     if (!bestiaryModule) {
       refContent.innerHTML = '<div class="ref-soon">Загрузка бестиария…</div>';
@@ -518,8 +653,10 @@ ABILITIES.forEach(ab => { ABILITY_LABELS[ab.key] = ab.label; });
 
 function getMultiSelectSummaryText(details) {
   const allLabel = details.dataset.allLabel || 'Все';
+  const all = details.querySelectorAll('input[type="checkbox"]');
   const checked = details.querySelectorAll('input[type="checkbox"]:checked');
   if (!checked.length) return allLabel;
+  if (all.length > 0 && checked.length === all.length) return 'Выбрано всё';
   const labels = [...checked].map(input => input.dataset.label || input.value);
   return labels.length <= 2 ? labels.join(', ') : `${labels.length} выбрано`;
 }
@@ -529,21 +666,43 @@ function renderMultiSelect({ label, field, allLabel, options, selected }) {
   const selectedLabels = options
     .filter(opt => selectedValues.includes(String(opt.id)))
     .map(opt => opt.label);
-  const summary = selectedLabels.length === 0
-    ? allLabel
-    : (selectedLabels.length <= 2 ? selectedLabels.join(', ') : `${selectedLabels.length} выбрано`);
+  let summary;
+  if (selectedValues.length === 0) summary = allLabel;
+  else if (options.length > 0 && selectedValues.length === options.length) summary = 'Выбрано всё';
+  else summary = selectedLabels.length <= 2 ? selectedLabels.join(', ') : `${selectedLabels.length} выбрано`;
   return `
     <div class="field">
       <span class="ref-filter-label">${escapeHtml(label)}</span>
       <details class="ref-ms" data-all-label="${escapeAttr(allLabel)}">
         <summary>${escapeHtml(summary)}</summary>
         <div class="ref-ms-menu">
+          <div class="ref-ms-actions">
+            <button type="button" class="ref-ms-action" data-ref-ms-action="all">Выбрать всё</button>
+            <button type="button" class="ref-ms-action" data-ref-ms-action="clear">Очистить</button>
+          </div>
           ${options.map(opt => {
             const value = String(opt.id);
             return `<label class="ref-ms-option"><input type="checkbox" data-ref-filter="${escapeAttr(field)}" data-label="${escapeAttr(opt.label)}" value="${escapeAttr(value)}" ${selectedValues.includes(value) ? 'checked' : ''}><span>${escapeHtml(opt.label)}</span></label>`;
           }).join('')}
         </div>
       </details>
+    </div>`;
+}
+
+function renderSortControls(tabId) {
+  const state = listSort[tabId];
+  const options = SORT_OPTIONS[tabId];
+  if (!state || !options) return '';
+  const asc = state.dir === 'asc';
+  return `
+    <div class="field ref-sort-field">
+      <label for="ref-sort-${escapeAttr(tabId)}">Сортировка</label>
+      <div class="ref-sort-row">
+        <select id="ref-sort-${escapeAttr(tabId)}" data-ref-sort="${escapeAttr(tabId)}">
+          ${options.map(opt => `<option value="${escapeAttr(opt.id)}" ${state.field === opt.id ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+        </select>
+        <button type="button" class="secondary small ref-sort-dir" data-ref-sort-dir title="${asc ? 'По возрастанию' : 'По убыванию'}" aria-label="${asc ? 'По возрастанию' : 'По убыванию'}">${asc ? '↑' : '↓'}</button>
+      </div>
     </div>`;
 }
 
@@ -559,7 +718,7 @@ function renderFeatsScreen() {
     <div class="ref-filters ref-filters-feats">
       <div class="field ref-search-field">
         <label for="ref-feats-search">Поиск по названию</label>
-        <input type="text" id="ref-feats-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Alert или Бдительность">
+        <input type="text" id="ref-feats-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       <div class="field">
         <label for="ref-feats-category">Категория</label>
@@ -580,7 +739,7 @@ function renderBackgroundsScreen() {
     <div class="ref-filters ref-filters-backgrounds">
       <div class="field ref-search-field">
         <label for="ref-backgrounds-search">Поиск по названию</label>
-        <input type="text" id="ref-backgrounds-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Acolyte или Прислужник">
+        <input type="text" id="ref-backgrounds-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       <div class="field">
         <label for="ref-backgrounds-ability">Характеристика</label>
@@ -690,7 +849,7 @@ function renderSpellsScreen() {
     <div class="ref-filters ref-filters-spells">
       <div class="field ref-search-field">
         <label for="ref-spells-search">Поиск по названию</label>
-        <input type="text" id="ref-spells-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Fireball или Огненный шар">
+        <input type="text" id="ref-spells-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       ${renderMultiSelect({ label: 'Круг', field: 'level', allLabel: 'Все круги', options: levelOptions, selected: filters.level })}
       ${renderMultiSelect({ label: 'Школа', field: 'school', allLabel: 'Все школы', options: SPELL_SCHOOLS, selected: filters.school })}
@@ -700,6 +859,7 @@ function renderSpellsScreen() {
       ${renderMultiSelect({ label: 'Время сотворения', field: 'castingTime', allLabel: 'Любое', options: SPELL_CAST_TIMES, selected: filters.castingTime })}
       ${renderMultiSelect({ label: 'Спасбросок', field: 'save', allLabel: 'Любой', options: SPELL_SAVE_THROWS, selected: filters.save })}
       ${renderMultiSelect({ label: 'Область', field: 'area', allLabel: 'Любая', options: SPELL_AREAS, selected: filters.area })}
+      ${renderSortControls('spells')}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -769,7 +929,7 @@ function renderItemsScreen() {
     <div class="ref-filters ref-filters-items">
       <div class="field ref-search-field">
         <label for="ref-items-search">Поиск по названию</label>
-        <input type="text" id="ref-items-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Potion of Healing или Зелье лечения">
+        <input type="text" id="ref-items-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       ${renderMultiSelect({ label: 'Тип', field: 'type', allLabel: 'Все типы', options: ITEM_TYPES, selected: filters.type })}
       ${renderMultiSelect({ label: 'Редкость', field: 'rarity', allLabel: 'Все редкости', options: ITEM_RARITIES, selected: filters.rarity })}
@@ -778,6 +938,7 @@ function renderItemsScreen() {
       ${renderMultiSelect({ label: 'Оружие', field: 'weapon', allLabel: 'Любое оружие', options: ITEM_WEAPONS, selected: filters.weapon })}
       ${renderMultiSelect({ label: 'Доспех', field: 'armor', allLabel: 'Любой доспех', options: ITEM_ARMORS, selected: filters.armor })}
       ${renderMultiSelect({ label: 'Инструмент', field: 'tool', allLabel: 'Любой инструмент', options: ITEM_TOOLS, selected: filters.tool })}
+      ${renderSortControls('items')}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -836,6 +997,137 @@ function renderItemCard(item) {
     </div>`;
 }
 
+/* ---------- Сортировка списков ---------- */
+
+const SPELL_SCHOOL_ORDER = new Map(SPELL_SCHOOLS.map((opt, i) => [String(opt.id), i]));
+const ITEM_TYPE_ORDER = new Map(ITEM_TYPES.map((opt, i) => [String(opt.id), i]));
+const ITEM_RARITY_ORDER = new Map(ITEM_RARITIES.map((opt, i) => [String(opt.id), i]));
+
+function compareLocale(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'ru', { sensitivity: 'base' });
+}
+
+function sortSpellsList(items) {
+  const state = listSort.spells;
+  const dir = state.dir === 'desc' ? -1 : 1;
+  return [...items].sort((a, b) => {
+    let cmp = 0;
+    if (state.field === 'level') {
+      cmp = (Number(a.level) || 0) - (Number(b.level) || 0);
+    } else if (state.field === 'school') {
+      const ia = SPELL_SCHOOL_ORDER.has(String(a.school)) ? SPELL_SCHOOL_ORDER.get(String(a.school)) : 9999;
+      const ib = SPELL_SCHOOL_ORDER.has(String(b.school)) ? SPELL_SCHOOL_ORDER.get(String(b.school)) : 9999;
+      cmp = ia - ib;
+    } else {
+      cmp = compareLocale(a.name, b.name);
+    }
+    if (cmp !== 0) return cmp * dir;
+    const nameCmp = compareLocale(a.name, b.name);
+    if (nameCmp !== 0) return nameCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
+
+function sortItemsList(items) {
+  const state = listSort.items;
+  const dir = state.dir === 'desc' ? -1 : 1;
+  return [...items].sort((a, b) => {
+    let cmp = 0;
+    if (state.field === 'type') {
+      const ia = ITEM_TYPE_ORDER.has(String(a.type)) ? ITEM_TYPE_ORDER.get(String(a.type)) : 9999;
+      const ib = ITEM_TYPE_ORDER.has(String(b.type)) ? ITEM_TYPE_ORDER.get(String(b.type)) : 9999;
+      cmp = ia - ib;
+    } else if (state.field === 'rarity') {
+      const ia = ITEM_RARITY_ORDER.has(String(a.rarity)) ? ITEM_RARITY_ORDER.get(String(a.rarity)) : 9999;
+      const ib = ITEM_RARITY_ORDER.has(String(b.rarity)) ? ITEM_RARITY_ORDER.get(String(b.rarity)) : 9999;
+      cmp = ia - ib;
+    } else {
+      cmp = compareLocale(a.name, b.name);
+    }
+    if (cmp !== 0) return cmp * dir;
+    const nameCmp = compareLocale(a.name, b.name);
+    if (nameCmp !== 0) return nameCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
+
+function sortBestiaryList(items) {
+  if (!bestiaryModule) return items;
+  const state = listSort.bestiary;
+  const dir = state.dir === 'desc' ? -1 : 1;
+  const m = bestiaryModule;
+  const crOrder = new Map(m.BESTIARY_CHALLENGES.map((opt, i) => [String(opt.id), i]));
+  const typeOrder = new Map(m.BESTIARY_TYPES.map((opt, i) => [String(opt.id), i]));
+  const sizeOrder = new Map(m.BESTIARY_SIZES.map((opt, i) => [String(opt.id), i]));
+  const firstIndex = (value, order) => {
+    const list = Array.isArray(value) ? value : [value];
+    let best = null;
+    list.forEach(v => {
+      if (order.has(String(v))) {
+        const idx = order.get(String(v));
+        if (best === null || idx < best) best = idx;
+      }
+    });
+    return best;
+  };
+  const primaryKey = monster => {
+    if (state.field === 'cr') {
+      if (!monster.cr) return null;
+      const idx = crOrder.get(String(monster.cr));
+      return idx === undefined ? 9999 : idx;
+    }
+    if (state.field === 'type') {
+      const idx = firstIndex(monster.type, typeOrder);
+      return idx === null ? 9999 : idx;
+    }
+    if (state.field === 'size') {
+      const idx = firstIndex(monster.size, sizeOrder);
+      return idx === null ? 9999 : idx;
+    }
+    return null;
+  };
+  return [...items].sort((a, b) => {
+    let cmp = 0;
+    if (state.field === 'name') {
+      cmp = compareLocale(a.name, b.name);
+    } else {
+      const ka = primaryKey(a);
+      const kb = primaryKey(b);
+      if (ka === null && kb === null) cmp = 0;
+      else if (ka === null) return 1;
+      else if (kb === null) return -1;
+      else cmp = ka - kb;
+    }
+    if (cmp !== 0) return cmp * dir;
+    const nameCmp = compareLocale(a.name, b.name);
+    if (nameCmp !== 0) return nameCmp;
+    const edCmp = String(a.edition || '').localeCompare(String(b.edition || ''));
+    if (edCmp !== 0) return edCmp;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
+
+/* ---------- Безделушки ---------- */
+
+function renderTrinkets() {
+  const active = lastTrinketIndex;
+  const selected = active != null ? TRINKETS[active] : null;
+  const rows = TRINKETS.map((item, index) =>
+    `<tr class="${index === active ? 'trinket-row-active' : ''}" data-trinket-index="${index}"><td class="ref-roll-cell">${escapeHtml(item.roll)}</td><td>${escapeHtml(item.text)}</td></tr>`
+  ).join('');
+  return `
+    <div class="trinket-toolbar">
+      <button type="button" class="trinket-roll-btn" data-trinket-roll>Получить</button>
+      <div class="trinket-result${selected ? '' : ' trinket-result-empty'}" data-trinket-result>${selected
+        ? `<b>Выпало: ${escapeHtml(selected.roll)}</b> — ${escapeHtml(selected.text)}`
+        : 'Нажмите «Получить», чтобы случайно выбрать безделушку из таблицы к100.'}</div>
+    </div>
+    <table class="ref-table trinkets-table">
+      <thead><tr><th>к100</th><th>Безделушка</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
 /* ---------- Бестиарий ---------- */
 
 function bestiaryLabel(list, id) {
@@ -872,7 +1164,7 @@ function renderBestiaryScreen() {
     <div class="ref-filters ref-filters-bestiary">
       <div class="field ref-search-field">
         <label for="ref-bestiary-search">Поиск по названию</label>
-        <input type="text" id="ref-bestiary-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Например, Goblin или Гоблин">
+        <input type="text" id="ref-bestiary-search" data-ref-search value="${escapeAttr(filters.query)}" placeholder="Поиск по разделу">
       </div>
       ${renderMultiSelect({ label: 'Редакция', field: 'edition', allLabel: 'Все редакции', options: m.BESTIARY_EDITIONS, selected: filters.edition })}
       ${renderMultiSelect({ label: 'Размер', field: 'size', allLabel: 'Все размеры', options: m.BESTIARY_SIZES, selected: filters.size })}
@@ -883,6 +1175,7 @@ function renderBestiaryScreen() {
       ${renderMultiSelect({ label: 'Именной НИП', field: 'unique', allLabel: 'Любой', options: m.BESTIARY_UNIQUE, selected: filters.unique })}
       ${renderMultiSelect({ label: 'Языки', field: 'languages', allLabel: 'Любые языки', options: m.BESTIARY_LANGUAGES, selected: filters.languages })}
       ${renderMultiSelect({ label: 'Скорость', field: 'speed', allLabel: 'Любая скорость', options: m.BESTIARY_SPEEDS, selected: filters.speed })}
+      ${renderSortControls('bestiary')}
     </div>
     <div class="ref-count" data-ref-count></div>
     <div data-ref-items-list></div>
@@ -1055,20 +1348,20 @@ function updateRefItemsList() {
       ? items.map(renderBackgroundItem).join('')
       : '<div class="empty">Предыстории не найдены</div>';
   } else if (currentTab === 'spells') {
-    const items = filterSpells();
+    const items = sortSpellsList(filterSpells());
     if (countEl) countEl.textContent = `Найдено заклинаний: ${items.length}`;
     listEl.innerHTML = items.length
       ? items.map(renderSpellItem).join('')
       : '<div class="empty">Заклинания не найдены</div>';
   } else if (currentTab === 'items') {
-    const items = filterItems();
+    const items = sortItemsList(filterItems());
     if (countEl) countEl.textContent = `Найдено предметов: ${items.length}`;
     listEl.innerHTML = items.length
       ? items.map(renderItemCard).join('')
       : '<div class="empty">Предметы не найдены</div>';
   } else if (currentTab === 'bestiary') {
     if (!bestiaryModule) return;
-    const monsters = filterBestiary();
+    const monsters = sortBestiaryList(filterBestiary());
     if (countEl) countEl.textContent = `Найдено существ: ${monsters.length}`;
     listEl.innerHTML = monsters.length
       ? monsters.map(renderBestiaryItem).join('')
@@ -1085,6 +1378,7 @@ function addMenuButton() {
   btn.textContent = 'Справочники';
   btn.addEventListener('click', () => {
     ensureWindow();
+    setTabsMenuOpen(false);
     refWindow.style.display = 'flex';
     renderTab(currentTab); // всегда перерисовываем активную вкладку
   });
