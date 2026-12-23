@@ -3077,3 +3077,367 @@ select option:disabled { color: var(--text-dim); font-weight: 600; }
   .ref-tile-grid-4,
   .ref-tile-grid-3 { grid-template-columns: 1fr; }
 }
+
+/* ---------- Карта Мирталиса ---------- */
+
+.modal.map-modal {
+  max-width: 1320px;
+  position: relative;
+}
+.map-modal h2 { margin-bottom: 12px; }
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+.map-main { min-width: 0; }
+.map-viewport {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #0d0d14;
+}
+.map-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+}
+.map-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+}
+.map-route-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+.map-route-path {
+  fill: none;
+  stroke: #ffd166;
+  stroke-width: 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.85));
+}
+.map-route-path-curve { stroke: #7ce7ff; }
+.map-curve-guide {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8));
+}
+.map-curve-handle {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 3;
+  pointer-events: all;
+  cursor: grab;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+}
+.map-curve-handle:active { cursor: grabbing; }
+.map-markers {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.map-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.map-marker-large { width: 32px; height: 32px; }
+.map-marker-small { width: 28px; height: 28px; }
+.map-marker-village { width: 24px; height: 24px; }
+.map-marker:hover {
+  background: rgba(255, 209, 102, 0.2);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.25);
+}
+.map-marker:active { transform: translate(-50%, -50%) scale(0.94); }
+.map-marker-a {
+  border-color: var(--success);
+  background: rgba(74, 222, 128, 0.2);
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.25);
+}
+.map-marker-b {
+  border-color: #60a5fa;
+  background: rgba(96, 165, 250, 0.2);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+}
+.map-marker-badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  color: #fff;
+  background: #2a9d5c;
+  pointer-events: none;
+}
+.map-marker-b .map-marker-badge { background: #2f7bd1; }
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+.map-legend-icon {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.map-legend-large {
+  width: 14px;
+  height: 11px;
+  background: var(--gold);
+  clip-path: polygon(15% 0, 85% 0, 100% 100%, 0 100%);
+}
+.map-legend-small {
+  width: 9px;
+  height: 9px;
+  background: #c0b2ff;
+  transform: rotate(45deg);
+}
+.map-legend-village {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 9px solid #7ce7ff;
+}
+.map-sidebar { min-width: 0; }
+.map-route-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.map-route-panel h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--gold);
+}
+.map-route-panel .field { gap: 3px; }
+.map-route-panel .field label { font-size: 0.68rem; }
+.map-route-panel input,
+.map-route-panel select { padding: 7px 9px; font-size: 0.82rem; }
+.map-route-panel select { padding-right: 30px; }
+.map-route-panel input[type="number"] { padding-right: 9px; }
+.map-route-panel > .secondary.small { width: 100%; }
+.map-route-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.map-route-mode label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+.map-route-mode input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.map-curve-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.map-curve-controls[hidden] { display: none; }
+.map-hint {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  line-height: 1.35;
+}
+.map-route-name-row {
+  display: flex;
+  gap: 6px;
+}
+.map-route-name-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.map-route-name-row button { flex: 0 0 auto; }
+.map-route-result {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.map-route-distance {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--gold);
+}
+.map-route-time {
+  margin: 2px 0 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.map-route-meta {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+.map-route-placeholder {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+.map-saved-routes {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.map-saved-routes h4 {
+  margin-bottom: 6px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.map-saved-route {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.map-saved-route-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.map-saved-route-open:hover {
+  background: var(--panel);
+  border-color: var(--accent);
+  transform: none;
+}
+.map-saved-route.active .map-saved-route-open { border-color: var(--gold); }
+.map-saved-route-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+.map-saved-route-sub {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+.map-saved-route > .danger.small {
+  padding: 4px 8px;
+  flex: 0 0 auto;
+}
+.map-saved-empty {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+.map-card-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.68);
+  border-radius: 16px;
+}
+.map-card-overlay[hidden] { display: none; }
+.map-place-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(540px, 100%);
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.map-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.map-card-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--gold);
+}
+.map-card-head .modal-close {
+  position: static;
+  margin: 0;
+}
+.map-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.map-card-actions button { flex: 1 1 auto; }
+@media (max-width: 950px) {
+  .map-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .modal.map-modal { padding: 18px 14px; }
+  .map-marker,
+  .map-marker-village { width: 28px; height: 28px; }
+  .map-marker-small { width: 30px; height: 30px; }
+  .map-marker-large { width: 34px; height: 34px; }
+}

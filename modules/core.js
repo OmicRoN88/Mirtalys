@@ -161,6 +161,8 @@ function defaultState() {
     stoila: [],
     feed: 0,
     feedLastChargedDay: null,
+    mapPlaces: {},
+    mapRoutes: [],
     encounter: {
       active: false, round: 1, turnIndex: 0, combatants: [],
       finished: false, logs: {}, history: [], surpriseSide: null
@@ -206,6 +208,9 @@ export function loadState() {
     if (!Array.isArray(s.stoila)) s.stoila = [];
     if (typeof s.feed !== 'number') s.feed = 0;
     if (!s.feedLastChargedDay) s.feedLastChargedDay = null;
+    if (!isObject(s.mapPlaces)) s.mapPlaces = {};
+    if (!Array.isArray(s.mapRoutes)) s.mapRoutes = [];
+    s.mapRoutes = s.mapRoutes.filter(r => r && typeof r === 'object' && typeof r.id === 'string' && typeof r.fromId === 'string' && typeof r.toId === 'string');
     s.members.forEach(m => {
       if (typeof m.fired !== 'boolean') m.fired = false;
       if (!m.type) m.type = 'Игрок';

@@ -57,6 +57,10 @@ import {
   initProgressionHandlers
 } from './modules/progression.js';
 
+import {
+  initMapHandlers, renderMap
+} from './modules/map.js';
+
 window.__renderBank = renderBank;
 window.__renderExpenseInfo = renderExpenseInfo;
 window.__renderMissions = renderMissions;
@@ -91,6 +95,7 @@ async function openModal(name) {
   if (name === 'stoila') { renderStoila(); showError('stoila-error', ''); }
   if (name === 'travel') { renderTravel(); }
   if (name === 'encounter') { renderEncounter(); }
+  if (name === 'map') { renderMap(); }
 }
 
 function closeModal(el) {
@@ -133,6 +138,7 @@ initEncounterHandlers();
 initReferenceHandlers();
 initMusicHandlers();
 initProgressionHandlers();
+initMapHandlers();
 
 updateDateDisplay();
 renderHeader();

@@ -29,12 +29,10 @@
   <div class="main-menu-section">
     <div class="main-menu-section-title">Вспомогательное</div>
     <div class="main-menu-row" id="main-menu-aux">
-      <button data-modal="generators">Генераторы</button>
       <button data-modal="missions">Миссии</button>
       <button data-modal="bank">Банк</button>
       <button data-modal="warehouse">Склад</button>
       <button data-modal="traders">Торговцы</button>
-      <button data-modal="business">Бизнес</button>
       <button data-modal="stoila">Стойла</button>
     </div>
   </div>
@@ -42,6 +40,14 @@
     <div class="main-menu-section-title">Музыка</div>
     <div class="main-menu-row">
       <button data-modal="music">Музыка</button>
+    </div>
+  </div>
+  <div class="main-menu-section">
+    <div class="main-menu-section-title">В разработке</div>
+    <div class="main-menu-row">
+      <button data-modal="map">Карта</button>
+      <button data-modal="generators">Генераторы</button>
+      <button data-modal="business">Бизнес</button>
     </div>
   </div>
 </div>
@@ -753,6 +759,109 @@
     <button class="modal-close" data-close>×</button>
     <h2>Генераторы</h2>
     <div class="empty">Раздел в разработке 🛠️</div>
+  </div>
+</div>
+
+<!-- ================= КАРТА ================= -->
+<div class="modal-overlay" id="modal-map" style="display:none;">
+  <div class="modal map-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Карта Мирталиса</h2>
+    <div class="map-layout">
+      <div class="map-main">
+        <div class="map-viewport">
+          <div class="map-stage" id="map-stage">
+            <img id="map-image" src="map/map.jpg" alt="Карта Мирталиса" draggable="false">
+            <svg id="map-route-layer" class="map-route-layer" viewBox="0 0 2000 1500" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div id="map-markers" class="map-markers"></div>
+          </div>
+        </div>
+        <div class="map-legend">
+          <span><i class="map-legend-icon map-legend-large"></i> Крупный город</span>
+          <span><i class="map-legend-icon map-legend-small"></i> Маленький город</span>
+          <span><i class="map-legend-icon map-legend-village"></i> Деревня</span>
+        </div>
+      </div>
+      <aside class="map-sidebar">
+        <div class="map-route-panel">
+          <h3>Маршрут</h3>
+          <div class="field">
+            <label for="map-from">Точка А</label>
+            <select id="map-from"></select>
+          </div>
+          <div class="field">
+            <label for="map-to">Точка Б</label>
+            <select id="map-to"></select>
+          </div>
+          <button type="button" class="secondary small" id="btn-map-pick-mode">Выбрать точки на карте</button>
+          <div class="map-route-mode">
+            <label><input type="radio" name="map-route-mode" value="straight" checked> По прямой</label>
+            <label><input type="radio" name="map-route-mode" value="curve"> Своя кривая</label>
+          </div>
+          <div class="map-curve-controls" id="map-curve-controls" hidden>
+            <p class="map-hint">Перетаскивайте опорную точку на карте, чтобы изменить изгиб линии.</p>
+            <div class="map-route-name-row">
+              <input type="text" id="map-route-name" placeholder="Название кривой">
+              <button type="button" class="small" id="btn-map-save-route">Сохранить</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="map-pace">Темп путешествия</label>
+            <select id="map-pace"></select>
+          </div>
+          <div class="field">
+            <label for="map-hours-per-day">Часов в день</label>
+            <input type="number" id="map-hours-per-day" min="1" max="24" step="1" value="8">
+          </div>
+          <div class="map-route-result" id="map-route-result"></div>
+          <button type="button" class="secondary small" id="btn-map-reset-route">Сбросить маршрут</button>
+          <div class="map-saved-routes">
+            <h4>Сохранённые кривые</h4>
+            <div id="map-saved-routes-list"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <div class="map-card-overlay" id="map-card-overlay" hidden>
+      <div class="map-place-card">
+        <div class="map-card-head">
+          <h3 id="map-card-title">Населённый пункт</h3>
+          <button type="button" class="modal-close" id="map-card-close" aria-label="Закрыть">×</button>
+        </div>
+        <input type="hidden" id="map-card-id">
+        <div class="field">
+          <label for="map-card-name">Название</label>
+          <input type="text" id="map-card-name">
+        </div>
+        <div class="field">
+          <label for="map-card-type">Тип</label>
+          <select id="map-card-type"></select>
+        </div>
+        <div class="field">
+          <label for="map-card-description">Описание</label>
+          <textarea id="map-card-description" rows="4"></textarea>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="map-card-population">Население</label>
+            <input type="text" id="map-card-population">
+          </div>
+          <div class="field">
+            <label for="map-card-ruler">Правитель / фракция</label>
+            <input type="text" id="map-card-ruler">
+          </div>
+        </div>
+        <div class="field">
+          <label for="map-card-notes">Заметки мастера</label>
+          <textarea id="map-card-notes" rows="3"></textarea>
+        </div>
+        <div class="map-card-actions">
+          <button type="button" class="success-btn" id="map-card-save">Сохранить</button>
+          <button type="button" class="secondary" id="map-card-cancel">Отмена</button>
+          <button type="button" class="secondary small" id="map-card-reset">Сбросить к исходным</button>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
