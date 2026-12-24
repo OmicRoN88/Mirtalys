@@ -1826,6 +1826,220 @@ button.pink-btn:hover { background: #d66ab0; }
    КАРТОЧКА ПЕРСОНАЖА: ХАРАКТЕРИСТИКИ И НАВЫКИ
    ============================================================ */
 
+.char-card-actions {
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+}
+.char-card-actions-left {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.char-card-actions > #btn-cancel-character-card { margin-left: auto; }
+
+/* ---------- Инвентарь персонажа ---------- */
+
+.inventory-modal { max-width: 780px; }
+.inv-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.86rem;
+}
+.inv-summary-item b { color: var(--gold); }
+.inv-summary-hint {
+  width: 100%;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.inv-add-panel {
+  padding: 12px;
+  margin-bottom: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.inv-hint {
+  margin: -2px 0 10px;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+.inv-search-results {
+  margin-bottom: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.inv-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inv-catalog-item {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+}
+.inv-catalog-item:hover {
+  background: var(--panel-2);
+  border-color: var(--accent);
+  transform: none;
+}
+.inv-catalog-item.active {
+  background: rgba(255, 184, 107, 0.12);
+  border-color: var(--gold);
+}
+.inv-catalog-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.inv-catalog-meta {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+.inv-catalog-stats {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.inv-catalog-hint {
+  padding: 8px 4px;
+  font-size: 0.76rem;
+  font-style: italic;
+  color: var(--text-dim);
+}
+.inv-add-actions,
+.inv-cart-actions { margin-top: 4px; }
+.inv-cart-wrap {
+  padding: 12px;
+  margin-bottom: 14px;
+  background: var(--panel-2);
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  border-radius: 10px;
+}
+.inv-cart-wrap[hidden] { display: none; }
+.inv-cart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.inv-cart-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+.inv-cart-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inv-cart-details {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.inv-cart-sum {
+  min-width: 74px;
+  text-align: right;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.inv-cart-total {
+  margin-bottom: 10px;
+  text-align: right;
+  font-size: 0.95rem;
+}
+.inv-cart-total b { color: var(--gold); font-size: 1.05rem; }
+.inv-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.inv-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+.inv-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.inv-item-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inv-item-cat {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+.inv-item-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.inv-item-qty-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  color: var(--text-dim);
+}
+.inv-item-qty-input {
+  width: 54px;
+  padding: 4px 6px;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.inv-item-stat {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.inv-item-remove,
+.inv-cart-remove {
+  padding: 4px 8px;
+  flex: 0 0 auto;
+}
+
 .char-main-row {
   grid-template-columns: 1.5fr 1.2fr 0.8fr 0.85fr 0.9fr 0.8fr 0.85fr;
   gap: 8px;

@@ -310,12 +310,101 @@
       <textarea id="cc-info" placeholder="Например, профессия, любимое занятие или отношение к драконам"></textarea>
     </div>
 
-    <div class="actions" style="margin-top: 12px;">
-      <button id="btn-save-character-card" class="success-btn">Сохранить</button>
-      <button id="btn-character-progress" class="secondary">Прокачка</button>
+    <div class="actions char-card-actions">
+      <div class="char-card-actions-left">
+        <button id="btn-save-character-card" class="success-btn">Сохранить</button>
+        <button id="btn-character-progress" class="secondary">Прокачка</button>
+        <button id="btn-character-inventory" class="secondary">Инвентарь</button>
+      </div>
       <button id="btn-cancel-character-card" class="secondary">Отмена</button>
     </div>
     <div class="error" id="cc-error"></div>
+  </div>
+</div>
+
+<!-- ================= ИНВЕНТАРЬ ПЕРСОНАЖА ================= -->
+<div class="modal-overlay" id="modal-character-inventory" style="display:none;">
+  <div class="modal inventory-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Инвентарь — <span id="inv-character-name"></span></h2>
+    <input type="hidden" id="inv-member-id">
+
+    <div class="inv-summary">
+      <div class="inv-summary-item">Вес экипировки: <b id="inv-total-weight">0 фнт.</b></div>
+      <div class="inv-summary-item">Экипировка + вес персонажа: <b id="inv-total-weight-char">0 фнт.</b></div>
+      <div class="inv-summary-hint">Вес персонажа: <span id="inv-char-weight">0</span> фнт.</div>
+    </div>
+
+    <div class="section-title">Добавить предмет</div>
+    <div class="inv-add-panel">
+      <div class="row">
+        <div class="field" style="grid-column: span 2;">
+          <label for="inv-search">Поиск по справочникам</label>
+          <input type="text" id="inv-search" placeholder="Например, меч, зелье, верёвка...">
+        </div>
+        <div class="field">
+          <label for="inv-category-filter">Раздел</label>
+          <select id="inv-category-filter">
+            <option value="all">Все</option>
+            <option value="equipment">Снаряжение</option>
+            <option value="magic">Магические предметы</option>
+            <option value="weapon">Оружие</option>
+            <option value="armor">Доспехи и щиты</option>
+            <option value="other">Прочее</option>
+          </select>
+        </div>
+      </div>
+      <div id="inv-search-results" class="inv-search-results"></div>
+
+      <div class="row inv-item-fields">
+        <div class="field" style="grid-column: span 2;">
+          <label for="inv-item-name">Название предмета</label>
+          <input type="text" id="inv-item-name" placeholder="Название">
+        </div>
+        <div class="field">
+          <label for="inv-item-category">Тип</label>
+          <select id="inv-item-category">
+            <option value="equipment">Снаряжение</option>
+            <option value="magic">Магический предмет</option>
+            <option value="weapon">Оружие</option>
+            <option value="armor">Доспех / щит</option>
+            <option value="other">Прочее</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="inv-item-qty">Количество</label>
+          <input type="number" id="inv-item-qty" min="1" step="1" value="1">
+        </div>
+        <div class="field">
+          <label for="inv-item-weight">Вес за 1 шт. (фнт.)</label>
+          <input type="number" id="inv-item-weight" min="0" step="0.01" placeholder="Введите вручную">
+        </div>
+        <div class="field">
+          <label for="inv-item-price">Цена за 1 шт. (ЗМ)</label>
+          <input type="number" id="inv-item-price" min="0" step="0.01" placeholder="Введите вручную">
+        </div>
+      </div>
+      <p class="inv-hint">Если у предмета не указаны вес или стоимость, впишите их вручную. «Купить» добавляет предмет в чек, «Бесплатно» — сразу в инвентарь.</p>
+      <div class="actions inv-add-actions">
+        <button type="button" id="btn-inv-buy" class="warn">Купить</button>
+        <button type="button" id="btn-inv-free" class="success-btn">Бесплатно</button>
+        <button type="button" id="btn-inv-clear-form" class="secondary">Очистить форму</button>
+      </div>
+      <div class="error" id="inv-error"></div>
+    </div>
+
+    <div class="inv-cart-wrap" id="inv-cart-wrap" hidden>
+      <div class="section-title">Чек покупок</div>
+      <div id="inv-cart-list" class="inv-cart-list"></div>
+      <div class="inv-cart-total">Итого к оплате: <b id="inv-cart-total">0 ЗМ</b></div>
+      <div class="actions inv-cart-actions">
+        <button type="button" id="btn-inv-confirm-purchase" class="success-btn">Подтвердить расходы</button>
+        <button type="button" id="btn-inv-cancel-purchase" class="secondary">Отмена</button>
+      </div>
+    </div>
+
+    <div class="section-title">Инвентарь персонажа</div>
+    <div id="inv-items-list" class="inv-items-list"></div>
   </div>
 </div>
 

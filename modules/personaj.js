@@ -127,6 +127,7 @@ function createPersonaj() {
     languages: sheet.languages,
     tools: sheet.tools,
     learnedWeapons: [],
+    inventory: [],
     progress: [],
     restActivityCount: 0,
     exhaustion: sheet.exhaustion,

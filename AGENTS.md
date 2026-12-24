@@ -27,7 +27,8 @@ modules/
   dialogi.js            showConfirm, showPrompt, showSaveChangesDialog
   character-options.js  справочники: LANGUAGES (18, по алфавиту), TOOL_GROUPS/TOOL_OPTIONS (3 категории), WEAPON_OPTIONS (из travel-data)
   character-sheet.js    рендер/чтение блока характеристик, навыков, спасбросков, истощения, владений, языков и инструментов
-  sostav.js             «Состав»: плоский список, карточка персонажа (save/dirty-close), увольнение, проверка языка, кнопка «Прокачка»
+  sostav.js             «Состав»: плоский список, карточка персонажа (save/dirty-close), увольнение, проверка языка, кнопки «Прокачка» и «Инвентарь»
+  inventory.js          «Инвентарь» персонажа: каталог снаряжения/магии, ручной ввод, вес экипировки и общий вес, чек покупок и списание расходов
   personaj.js           создание игрока (открывается из «Состава»)
   bank.js               «Банк»: счета, общие доходы/траты, регулярные расходы, история
   sklad.js              «Склад»
@@ -61,7 +62,7 @@ map/map.jpg               изображение карты Мирталиса 2
 
 Импорты (основное):
 - `main.js` импортирует все модули разделов и вызывает их `init*Handlers()`; дополнительно `initProgressionHandlers`.
-- `sostav.js` импортирует `dialogi.js`, `character-sheet.js`, `progression.js` (`openProgressionForMember`), `character-options.js` (`LANGUAGES`), `core.js`.
+- `sostav.js` импортирует `dialogi.js`, `character-sheet.js`, `progression.js` (`openProgressionForMember`), `inventory.js` (`openInventoryForMember`, `initInventoryHandlers`), `character-options.js` (`LANGUAGES`), `core.js`. `inventory.js` импортирует `core.js`, `dialogi.js`, `equipment-data.js`, `items-data.js`.
 - `personaj.js` импортирует `core.js`, `sostav.js` (`renderMembers`), `character-sheet.js`.
 - `progression.js` импортирует `core.js`, `dialogi.js`, `character-options.js`, `character-sheet.js`.
 - `character-sheet.js` импортирует `core.js`, `character-options.js`.
@@ -87,6 +88,7 @@ map/map.jpg               изображение карты Мирталиса 2
 - владения: `armorProficiencies: { light,medium,heavy,shield }`, `weaponProficiencies: { simple,martial,other }`.
 - `languages: string[]`, `tools: string[]`, `learnedWeapons: string[]`.
 - `progress: Card[]` — активные карточки обучения; `restActivityCount: number` — зачтённая деятельность за отдых.
+- `inventory: Item[]` — предметы персонажа `{ id, name, category: 'equipment'|'magic'|'weapon'|'armor'|'other', qty, weight (фнт. за 1 шт.), price (ЗМ за 1 шт.) }`; нормализуется в `loadState()`.
 - `passivePerception` — вычисляется: `10 + модификатор навыка «Восприятие»` (с учётом владения/экспертности и штрафа истощения).
 
 `state.encounter`: `{ active, round, turnIndex, combatants[], finished, logs{}, history[], surpriseSide, positionsLocked, manualOrder }`. `positionsLocked` — замок порядка (запрещает drag-and-drop и скрывает инициативу); `manualOrder` — порядок задан вручную перетаскиванием (сортировка по `orderIndex` вместо инициативы).
@@ -113,8 +115,9 @@ map/map.jpg               изображение карты Мирталиса 2
 - «Краткая информация»: placeholder «Например, профессия, любимое занятие или отношение к драконам».
 - Владения снаряжением: Доспехи (Лёгкие, Средние, Тяжёлые, Щит), Оружие (Простое, Воинское, Другое) — чекбоксы.
 - Языки и инструменты — добавляются через `<select>` (алфавитный порядок), инструменты сгруппированы разделителями `──── Название ────` (Ремесленные / Инструменты / Музыкальные); теги инструментов окрашиваются по категории (`char-tag-tool-craft/tools/music`).
-- Кнопка «Прокачка» рядом с «Сохранить». При закрытии карточки (крестик, фон, «Отмена») с несохранёнными изменениями — диалог «Сохранить изменения?» (Сохранить / Не сохранять / Отмена). Закрытие идёт через `requestCloseCharacterCard()` в `sostav.js`; `main.js` делегирует закрытие `#modal-character-card` туда.
+- Нижняя панель `.char-card-actions`: слева «Сохранить», «Прокачка», «Инвентарь» (`.char-card-actions-left`), справа в правом нижнем углу — «Отмена». При закрытии карточки (крестик, фон, «Отмена») с несохранёнными изменениями — диалог «Сохранить изменения?» (Сохранить / Не сохранять / Отмена). Закрытие идёт через `requestCloseCharacterCard()` в `sostav.js`; `main.js` делегирует закрытие `#modal-character-card` туда.
 - При сохранении карточки обновляются `passivePerception` и синхронизируются `hp/maxHp/ac/passivePerception` у бойца в энкаунтере с тем же `refId`.
+- **Инвентарь (`inventory.js`, `#modal-character-inventory`, кнопка `#btn-character-inventory`):** открывается из карточки и работает с `member.inventory` с немедленным `persist()`. Поиск/фильтр по объединённому каталогу `EQUIPMENT` + `ITEMS` (категории: снаряжение, магические предметы, оружие, доспехи/щиты, прочее); при выборе предмета поля имени/типа/веса/цены заполняются автоматически (вес парсится из «Вес», цена из «Стоимость»/`price` с переводом СМ/ММ/ЭМ/ПМ в ЗМ; у магических предметов и позиций без данных вес/цена остаются пустыми для ручного ввода). Поля формы: название, тип, количество, вес за 1 шт., цена за 1 шт. Кнопка «Бесплатно» сразу добавляет предмет в инвентарь; «Купить» складывает предметы в чек (`cart`) с построчным списком и итоговой суммой; «Подтвердить расходы» добавляет покупки в инвентарь, списывает сумму с лицевого счёта игрока (`accounts[name].personalOut += roundTenths(total)`) и пишет запись в историю банка, «Отмена» очищает чек. Сводка автоматически считает «Вес экипировки» (сумма `weight × qty`) и «Экипировка + вес персонажа» (плюс `member.weight` / текущее значение `cc-weight`). В списке инвентаря можно менять количество и удалять предметы.
 
 ### Прокачка (`progression.js`)
 - Открывается для конкретного персонажа из карточки. Главный экран: 6 категорий + счётчик «Деятельность за отдых: X / БМ» + **общий список всех карточек обучения**.
@@ -183,7 +186,7 @@ map/map.jpg               изображение карты Мирталиса 2
 - 2 пробела, точки с запятой, одинарные кавычки; шаблонные строки для HTML.
 - Заголовки файлов/секций: `/* ==== ... ==== */` с русским названием.
 - Идентификаторы — camelCase на английском; модули-транслит (`sostav.js`, `sklad.js`, `torgovcy.js`, `stoila.js`, `personaj.js`, `dialogi.js`); русские строки — значения домена.
-- Доступ к DOM: `$ = id => document.getElementById(id)`; префиксы ID: `cc-` (карточка), `personaj-`, `wh-`, `tr-`, `enc-`, `stoila-`/`equip-`, `mission-`, `progress-`.
+- Доступ к DOM: `$ = id => document.getElementById(id)`; префиксы ID: `cc-` (карточка), `inv-` (инвентарь), `personaj-`, `wh-`, `tr-`, `enc-`, `stoila-`/`equip-`, `mission-`, `progress-`.
 - Экранирование пользовательских строк: `escapeHtml`, `escapeAttr`, `cssEscape`.
 - Рендер разделов — перезапись `innerHTML` + обработчики; для `progression.js` — делегирование событий на `#progress-root`. После изменений — `persist()`.
 - Модалки — `.modal-overlay` > `.modal`, кнопка `[data-close]`; фон и `[data-close]` закрываются в `main.js` (кроме `#modal-character-card` — через `requestCloseCharacterCard()`).

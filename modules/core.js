@@ -242,6 +242,21 @@ export function loadState() {
       if (!Array.isArray(m.languages)) m.languages = [];
       if (!Array.isArray(m.tools)) m.tools = [];
       if (!Array.isArray(m.learnedWeapons)) m.learnedWeapons = [];
+      if (!Array.isArray(m.inventory)) m.inventory = [];
+      m.inventory = m.inventory.filter(it => it && typeof it === 'object').map(it => {
+        const qtyRaw = Number(it.qty);
+        const weightRaw = Number(it.weight);
+        const priceRaw = Number(it.price);
+        const cat = ['equipment', 'magic', 'weapon', 'armor', 'other'].includes(it.category) ? it.category : 'other';
+        return {
+          id: (typeof it.id === 'string' && it.id) ? it.id : 'inv-' + Math.random().toString(36).slice(2, 10),
+          name: typeof it.name === 'string' ? it.name : String(it.name || ''),
+          category: cat,
+          qty: Number.isFinite(qtyRaw) && qtyRaw >= 1 ? Math.round(qtyRaw) : 1,
+          weight: Number.isFinite(weightRaw) && weightRaw >= 0 ? weightRaw : 0,
+          price: Number.isFinite(priceRaw) && priceRaw >= 0 ? priceRaw : 0
+        };
+      });
       if (!Array.isArray(m.progress)) m.progress = [];
       m.progress = m.progress.filter(p => p && typeof p === 'object');
       if (typeof m.restActivityCount !== 'number' || !Number.isFinite(m.restActivityCount)) m.restActivityCount = 0;

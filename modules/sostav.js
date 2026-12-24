@@ -20,6 +20,8 @@ import {
 
 import { openProgressionForMember } from './progression.js';
 
+import { openInventoryForMember, initInventoryHandlers } from './inventory.js';
+
 import { LANGUAGES } from './character-options.js';
 
 /* ============================================================
@@ -305,7 +307,7 @@ export function addNPC() {
     savingThrows: createDefaultSavingThrows(),
     armorProficiencies: createDefaultArmorProficiencies(),
     weaponProficiencies: createDefaultWeaponProficiencies(),
-    languages: [], tools: [], learnedWeapons: [], progress: [], restActivityCount: 0,
+    languages: [], tools: [], learnedWeapons: [], inventory: [], progress: [], restActivityCount: 0,
     exhaustion: 0,
     passivePerception: getPassivePerception(abilities, skills, level),
     weight: 0, speed: 30
@@ -380,6 +382,7 @@ function initMembersLanguageCheck() {
 
 export function initSostavHandlers() {
   initMembersLanguageCheck();
+  initInventoryHandlers();
   const btn = $('btn-add-npc');
   if (btn) btn.addEventListener('click', addNPC);
 
@@ -389,6 +392,11 @@ export function initSostavHandlers() {
   if (btnProgress) btnProgress.addEventListener('click', () => {
     const memberId = $('cc-id') ? $('cc-id').value : '';
     if (memberId) openProgressionForMember(memberId);
+  });
+  const btnInventory = $('btn-character-inventory');
+  if (btnInventory) btnInventory.addEventListener('click', () => {
+    const memberId = $('cc-id') ? $('cc-id').value : '';
+    if (memberId) openInventoryForMember(memberId);
   });
   const btnCancel = $('btn-cancel-character-card');
   if (btnCancel) btnCancel.addEventListener('click', requestCloseCharacterCard);
