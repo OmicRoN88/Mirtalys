@@ -99,6 +99,13 @@ function closeModal(el) {
     requestCloseCharacterCard();
     return;
   }
+  if (el.id === 'modal-mission-form') {
+    el.style.display = 'none';
+    const missions = $('modal-missions');
+    if (missions) missions.style.display = 'flex';
+    renderMissions();
+    return;
+  }
   el.style.display = 'none';
 }
 
@@ -112,12 +119,31 @@ document.querySelectorAll('.main-menu button').forEach(btn => {
 });
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
-  overlay.addEventListener('click', e => {
-    if (e.target === overlay) closeModal(overlay);
-  });
   overlay.querySelectorAll('[data-close]').forEach(btn => {
     btn.addEventListener('click', () => closeModal(overlay));
   });
+});
+
+// Закрытие модальных окон по Esc (клик вне окна окно не закрывает)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.querySelector('.dialog-overlay')) return;
+  if (document.querySelector('.ref-tabs.open')) return;
+  const openOverlays = Array.from(document.querySelectorAll('.modal-overlay'))
+    .filter(el => el.style.display !== 'none' && el.id !== 'modal-mission-form');
+  if (!openOverlays.length) return;
+  const mapModal = openOverlays.find(el => el.id === 'modal-map');
+  const mapCard = $('map-card-overlay');
+  if (mapModal && mapCard && !mapCard.hidden) {
+    mapCard.hidden = true;
+    e.preventDefault();
+    return;
+  }
+  const topmost = openOverlays[openOverlays.length - 1];
+  if (topmost) {
+    closeModal(topmost);
+    e.preventDefault();
+  }
 });
 
 initDateSelects();

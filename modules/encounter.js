@@ -277,7 +277,12 @@ function showHpDialog(combatant, onDone) {
   });
 
   input.focus();
-  const close = () => overlay.remove();
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+  };
+  document.addEventListener('keydown', onKey);
   const readVal = () => {
     const val = parseInt(input.value, 10);
     return (!isNaN(val) && val > 0) ? val : null;
@@ -293,7 +298,6 @@ function showHpDialog(combatant, onDone) {
   };
 
   overlay.querySelector('[data-cancel]').addEventListener('click', close);
-  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
   overlay.querySelector('[data-damage]').addEventListener('click', () => {
     const val = readVal();
@@ -376,13 +380,15 @@ function showAcDialog(combatant, onDone) {
   `;
   document.body.appendChild(overlay);
   const acDisplay = overlay.querySelector('#ac-display');
+  const onKey = e => { if (e.key === 'Escape') close(); };
   const close = () => {
+    document.removeEventListener('keydown', onKey);
     overlay.remove();
     onDone();
   };
+  document.addEventListener('keydown', onKey);
 
   overlay.querySelector('[data-cancel]').addEventListener('click', close);
-  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
   overlay.querySelectorAll('[data-ac]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -458,8 +464,10 @@ function applyDamage(target, val, sourceLog) {
         </div>
       `;
       document.body.appendChild(dlg);
-      dlg.querySelector('[data-ok]').addEventListener('click', () => dlg.remove());
-      dlg.addEventListener('click', e => { if (e.target === dlg) dlg.remove(); });
+      const closeDlg = () => { document.removeEventListener('keydown', onEsc); dlg.remove(); };
+      const onEsc = e => { if (e.key === 'Escape') closeDlg(); };
+      document.addEventListener('keydown', onEsc);
+      dlg.querySelector('[data-ok]').addEventListener('click', closeDlg);
     }, 100);
   }
 }

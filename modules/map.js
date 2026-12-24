@@ -714,12 +714,6 @@ function bindMapEvents() {
   }
 
   // Кнопки карточки места
-  const cardOverlay = $('map-card-overlay');
-  if (cardOverlay) {
-    cardOverlay.addEventListener('click', e => {
-      if (e.target === cardOverlay) closePlaceCard();
-    });
-  }
   const closeBtn = $('map-card-close');
   if (closeBtn) closeBtn.addEventListener('click', closePlaceCard);
   const cancelBtn = $('map-card-cancel');

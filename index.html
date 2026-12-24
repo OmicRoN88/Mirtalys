@@ -331,64 +331,30 @@
 
     <div class="inv-summary">
       <div class="inv-summary-item">Вес экипировки: <b id="inv-total-weight">0 фнт.</b></div>
-      <div class="inv-summary-item">Экипировка + вес персонажа: <b id="inv-total-weight-char">0 фнт.</b></div>
+      <div class="inv-summary-item">Общий вес: <b id="inv-total-weight-char">0 фнт.</b></div>
+      <div class="inv-summary-item">Стоимость: <b id="inv-total-cost">0 ЗМ</b></div>
       <div class="inv-summary-hint">Вес персонажа: <span id="inv-char-weight">0</span> фнт.</div>
     </div>
 
-    <div class="section-title">Добавить предмет</div>
     <div class="inv-add-panel">
-      <div class="row">
-        <div class="field" style="grid-column: span 2;">
-          <label for="inv-search">Поиск по справочникам</label>
-          <input type="text" id="inv-search" placeholder="Например, меч, зелье, верёвка...">
+      <div class="inv-search-row">
+        <div class="inv-search-field">
+          <input type="text" id="inv-search" placeholder="Введите название предмета..." autocomplete="off" aria-label="Поиск предмета">
+          <div id="inv-search-results" class="inv-search-results" hidden></div>
         </div>
-        <div class="field">
-          <label for="inv-category-filter">Раздел</label>
-          <select id="inv-category-filter">
-            <option value="all">Все</option>
-            <option value="equipment">Снаряжение</option>
-            <option value="magic">Магические предметы</option>
-            <option value="weapon">Оружие</option>
-            <option value="armor">Доспехи и щиты</option>
-            <option value="other">Прочее</option>
-          </select>
-        </div>
+        <select id="inv-category-filter" aria-label="Раздел">
+          <option value="all">Все</option>
+          <option value="equipment">Снаряжение</option>
+          <option value="weapon">Оружие</option>
+          <option value="armor">Доспехи и щиты</option>
+          <option value="magic">Магические предметы</option>
+          <option value="other">Прочее</option>
+        </select>
       </div>
-      <div id="inv-search-results" class="inv-search-results"></div>
-
-      <div class="row inv-item-fields">
-        <div class="field" style="grid-column: span 2;">
-          <label for="inv-item-name">Название предмета</label>
-          <input type="text" id="inv-item-name" placeholder="Название">
-        </div>
-        <div class="field">
-          <label for="inv-item-category">Тип</label>
-          <select id="inv-item-category">
-            <option value="equipment">Снаряжение</option>
-            <option value="magic">Магический предмет</option>
-            <option value="weapon">Оружие</option>
-            <option value="armor">Доспех / щит</option>
-            <option value="other">Прочее</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="inv-item-qty">Количество</label>
-          <input type="number" id="inv-item-qty" min="1" step="1" value="1">
-        </div>
-        <div class="field">
-          <label for="inv-item-weight">Вес за 1 шт. (фнт.)</label>
-          <input type="number" id="inv-item-weight" min="0" step="0.01" placeholder="Введите вручную">
-        </div>
-        <div class="field">
-          <label for="inv-item-price">Цена за 1 шт. (ЗМ)</label>
-          <input type="number" id="inv-item-price" min="0" step="0.01" placeholder="Введите вручную">
-        </div>
-      </div>
-      <p class="inv-hint">Если у предмета не указаны вес или стоимость, впишите их вручную. «Купить» добавляет предмет в чек, «Бесплатно» — сразу в инвентарь.</p>
+      <div id="inv-selected-preview" class="inv-selected-preview" hidden></div>
       <div class="actions inv-add-actions">
-        <button type="button" id="btn-inv-buy" class="warn">Купить</button>
-        <button type="button" id="btn-inv-free" class="success-btn">Бесплатно</button>
-        <button type="button" id="btn-inv-clear-form" class="secondary">Очистить форму</button>
+        <button type="button" id="btn-inv-buy" class="warn" disabled>Купить</button>
+        <button type="button" id="btn-inv-free" class="success-btn" disabled>Бесплатно</button>
       </div>
       <div class="error" id="inv-error"></div>
     </div>
@@ -405,6 +371,46 @@
 
     <div class="section-title">Инвентарь персонажа</div>
     <div id="inv-items-list" class="inv-items-list"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-inv-item-action" style="display:none;">
+  <div class="modal inv-small-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2 id="inv-action-title">Действия с предметом</h2>
+    <input type="hidden" id="inv-action-item-id">
+    <div id="inv-action-buttons" class="inv-action-buttons">
+      <button type="button" id="btn-inv-action-config" class="secondary">Настроить</button>
+      <button type="button" id="btn-inv-action-warehouse" class="secondary">Отправить на склад</button>
+      <button type="button" id="btn-inv-action-transfer" class="secondary">Передать игроку</button>
+      <button type="button" id="btn-inv-action-discard" class="danger">Выкинуть</button>
+    </div>
+    <div id="inv-action-config" class="inv-action-config" hidden>
+      <div class="row">
+        <div class="field">
+          <label for="inv-config-weight">Вес (фнт.)</label>
+          <input type="number" id="inv-config-weight" min="0" step="0.01">
+        </div>
+        <div class="field">
+          <label for="inv-config-price">Цена (ЗМ)</label>
+          <input type="number" id="inv-config-price" min="0" step="0.01">
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" id="btn-inv-config-save" class="success-btn">Сохранить</button>
+        <button type="button" id="btn-inv-config-back" class="secondary">Назад</button>
+      </div>
+    </div>
+    <div class="error" id="inv-action-error"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-inv-transfer" style="display:none;">
+  <div class="modal inv-small-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Передать предмет</h2>
+    <div id="inv-transfer-subtitle" class="hint"></div>
+    <div id="inv-transfer-list" class="add-players-list" style="margin-top:10px;"></div>
   </div>
 </div>
 

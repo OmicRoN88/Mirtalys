@@ -513,10 +513,9 @@ function ensureWindow() {
     renderTab('chase');
   });
 
-  // Клик по затемнению закрывает окно; клик вне меню разделов — закрывает меню
+  // Клик вне меню разделов закрывает меню; окно по клику вне него не закрывается
   refWindow.addEventListener('click', e => {
     if (!e.target.closest('.ref-tabs')) setTabsMenuOpen(false);
-    if (e.target === refWindow) refWindow.style.display = 'none';
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && refTabsEl && refTabsEl.classList.contains('open')) {

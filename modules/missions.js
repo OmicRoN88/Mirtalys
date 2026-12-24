@@ -370,15 +370,6 @@ export function initMissionsHandlers() {
     });
   });
 
-  // Клик по фону формы — вернуться к списку
-  $('modal-mission-form').addEventListener('click', e => {
-    if (e.target === $('modal-mission-form')) {
-      $('modal-mission-form').style.display = 'none';
-      $('modal-missions').style.display = 'flex';
-      renderMissions();
-    }
-  });
-
   // Переключение типа миссии
   $('mission-type').addEventListener('change', () => {
     const type = $('mission-type').value;

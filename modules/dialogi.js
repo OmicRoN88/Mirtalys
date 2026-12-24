@@ -18,15 +18,15 @@ export function showConfirm(message, okText = 'Да', cancelText = 'Отмена
       </div>
     `;
     document.body.appendChild(overlay);
-    overlay.querySelector('[data-ok]').addEventListener('click', () => {
-      overlay.remove(); resolve(true);
-    });
-    overlay.querySelector('[data-cancel]').addEventListener('click', () => {
-      overlay.remove(); resolve(false);
-    });
-    overlay.addEventListener('click', e => {
-      if (e.target === overlay) { overlay.remove(); resolve(false); }
-    });
+    const close = val => {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      resolve(val);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(false); };
+    document.addEventListener('keydown', onKey);
+    overlay.querySelector('[data-ok]').addEventListener('click', () => close(true));
+    overlay.querySelector('[data-cancel]').addEventListener('click', () => close(false));
   });
 }
 
@@ -45,11 +45,16 @@ export function showSaveChangesDialog() {
       </div>
     `;
     document.body.appendChild(overlay);
-    const finish = choice => { overlay.remove(); resolve(choice); };
+    const finish = choice => {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      resolve(choice);
+    };
+    const onKey = e => { if (e.key === 'Escape') finish('cancel'); };
+    document.addEventListener('keydown', onKey);
     overlay.querySelector('[data-save]').addEventListener('click', () => finish('save'));
     overlay.querySelector('[data-discard]').addEventListener('click', () => finish('discard'));
     overlay.querySelector('[data-cancel]').addEventListener('click', () => finish('cancel'));
-    overlay.addEventListener('click', e => { if (e.target === overlay) finish('cancel'); });
   });
 }
 
@@ -71,15 +76,17 @@ export function showPrompt(message, defaultValue = '') {
     const input = overlay.querySelector('#dialog-input');
     input.focus();
     input.select();
-    const close = val => { overlay.remove(); resolve(val); };
+    const close = val => {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      resolve(val);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(null); };
+    document.addEventListener('keydown', onKey);
     overlay.querySelector('[data-ok]').addEventListener('click', () => close(input.value));
     overlay.querySelector('[data-cancel]').addEventListener('click', () => close(null));
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter') close(input.value);
-      if (e.key === 'Escape') close(null);
-    });
-    overlay.addEventListener('click', e => {
-      if (e.target === overlay) close(null);
     });
   });
 }

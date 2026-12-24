@@ -1867,21 +1867,51 @@ button.pink-btn:hover { background: #d66ab0; }
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-.inv-hint {
-  margin: -2px 0 10px;
-  font-size: 0.76rem;
-  line-height: 1.4;
-  color: var(--text-dim);
+.inv-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.inv-search-field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.inv-search-row #inv-category-filter {
+  flex: 0 0 auto;
+  width: 170px;
+  max-width: 42%;
 }
 .inv-search-results {
-  margin-bottom: 10px;
-  max-height: 220px;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 270px;
   overflow-y: auto;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+.inv-search-results[hidden] { display: none; }
+.inv-catalog-group-title {
+  padding: 4px 4px 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--gold);
 }
 .inv-catalog-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 .inv-catalog-item {
   width: 100%;
@@ -1910,15 +1940,37 @@ button.pink-btn:hover { background: #d66ab0; }
   font-size: 0.86rem;
   font-weight: 700;
 }
-.inv-catalog-meta {
-  font-size: 0.74rem;
-  color: var(--text-dim);
-}
 .inv-catalog-stats {
   margin-left: auto;
   font-size: 0.75rem;
   color: var(--text-dim);
   white-space: nowrap;
+}
+.inv-selected-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+.inv-selected-preview[hidden] { display: none; }
+.inv-selected-name { font-weight: 700; }
+.inv-selected-stats { font-size: 0.78rem; color: var(--text-dim); }
+.inv-selected-note {
+  width: 100%;
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  line-height: 1.35;
+}
+.inv-add-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }
 .inv-catalog-hint {
   padding: 8px 4px;
@@ -2034,10 +2086,41 @@ button.pink-btn:hover { background: #d66ab0; }
   color: var(--text-dim);
   white-space: nowrap;
 }
-.inv-item-remove,
+.inv-menu-btn,
 .inv-cart-remove {
   padding: 4px 8px;
   flex: 0 0 auto;
+}
+.inv-menu-btn {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* ---------- Инвентарь: меню предмета и передача ---------- */
+
+.inv-small-modal { max-width: 440px; }
+.inv-action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inv-action-buttons[hidden] { display: none; }
+.inv-action-buttons button { width: 100%; }
+.inv-action-config[hidden] { display: none; }
+.inv-action-config .actions { margin-top: 4px; }
+.add-player-row.inv-transfer-row {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.inv-transfer-name { font-weight: 600; }
+@media (max-width: 640px) {
+  .inv-search-row { flex-direction: column; }
+  .inv-search-row #inv-category-filter { width: 100%; max-width: none; }
 }
 
 .char-main-row {
