@@ -5,7 +5,7 @@
 import {
   $, state, persist,
   escapeHtml, escapeAttr,
-  ensureAccount, roundTenths, MONTHS
+  roundTenths
 } from './core.js';
 
 import { showConfirm } from './dialogi.js';
@@ -18,14 +18,32 @@ const CATEGORY_LABELS = {
   weapon: 'Оружие',
   armor: 'Доспех / щит',
   magic: 'Магический предмет',
+  packs: 'Наборы',
+  focus: 'Фокусировки',
+  ammunition: 'Боеприпасы',
+  crafting: 'Ремесло',
+  music: 'Музыка',
+  tools: 'Инструменты',
   other: 'Прочее'
 };
+
+const CATEGORY_ORDER = [
+  'equipment', 'weapon', 'armor', 'magic', 'packs',
+  'focus', 'ammunition', 'crafting', 'music', 'tools', 'other'
+];
+const WEAPON_GROUP_ORDER = [
+  'melee_simple_weapon', 'melee_martial_weapon',
+  'ranged_simple_weapon', 'ranged_martial_weapon'
+];
+const ARMOR_GROUP_ORDER = ['light_armor', 'medium_armor', 'heavy_armor', 'shield'];
 
 const COIN_RATE = { 'зм': 1, 'см': 0.1, 'мм': 0.01, 'эм': 0.5, 'пм': 10 };
 
 let catalog = null;
 let selectedCatalogKey = null;
 let actionItemId = null;
+let packModalKey = null;
+let packSelection = new Set();
 let inventoryBound = false;
 
 function round2(n) {
@@ -84,10 +102,52 @@ function normalizeSearch(value) {
     .replace(/й/g, 'и');
 }
 
+function parsePackContents(rawItem, eqByNormName) {
+  const html = rawItem && rawItem.descriptionHtml ? rawItem.descriptionHtml : '';
+  const contents = [];
+  const regex = /<li[^>]*>([\s\S]*?)<\/li>/gi;
+  let m;
+  while ((m = regex.exec(html))) {
+    const text = m[1]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) continue;
+    let qty = 1;
+    let name = text;
+    const mm = text.match(/^(\d+)\s*[xх]\s*(.+)$/i);
+    if (mm) {
+      qty = parseInt(mm[1], 10) || 1;
+      name = mm[2].trim();
+    } else {
+      const rationMatch = text.match(/^Рационы на (\d+)\s+дн/i);
+      if (rationMatch) {
+        qty = parseInt(rationMatch[1], 10) || 1;
+        name = 'Рационы';
+      }
+    }
+    if (/^фляги\s+масла$/i.test(name)) name = 'Масло';
+    else if (/^листы\s+бумаги$/i.test(name)) name = 'Бумага';
+    else if (/^листы\s+пергамента$/i.test(name)) name = 'Пергамент';
+
+    const eq = eqByNormName.get(normalizeSearch(name)) || null;
+    contents.push({
+      name: eq ? eq.name : name,
+      qty,
+      weight: eq && eq.weight != null ? eq.weight : null,
+      price: eq && eq.price != null ? eq.price : null,
+      category: eq ? eq.category : 'other'
+    });
+  }
+  return contents;
+}
+
 function buildCatalog() {
   const list = [];
   const groupLabels = new Map((EQUIPMENT_GROUPS || []).map(g => [g.id, g.label]));
   const itemTypeLabels = new Map((ITEM_TYPES || []).map(t => [t.id, t.label]));
+  const rawEquipById = new Map();
 
   (EQUIPMENT || []).forEach(item => {
     const stats = {};
@@ -96,12 +156,30 @@ function buildCatalog() {
     });
     const weightText = stats['Вес'] || '';
     const priceText = stats['Стоимость'] || '';
+    const groupId = item.group || '';
+    const usage = stats['Использование'] || '';
     let category = 'other';
     if (item.kind === 'weapon') category = 'weapon';
     else if (item.kind === 'armor' || item.kind === 'shield') category = 'armor';
-    else if (item.group === 'equipment') category = 'equipment';
-    const group = groupLabels.get(item.group) || item.typeLine || categoryLabel(category);
-    list.push({
+    else if (groupId === 'equipment') category = 'equipment';
+    else if (groupId === 'item_pack') category = 'packs';
+    else if (groupId === 'spellcasting_focus') category = 'focus';
+    else if (groupId === 'ammunition') category = 'ammunition';
+    else if (groupId === 'artisan_tool') category = 'crafting';
+    else if (groupId === 'toolkit') category = /мелоди/i.test(usage) ? 'music' : 'tools';
+
+    let group = groupLabels.get(groupId) || item.typeLine || categoryLabel(category);
+    if (category === 'packs') group = 'Наборы';
+    else if (category === 'focus') group = 'Фокусировки';
+    else if (category === 'ammunition') group = 'Боеприпасы';
+    else if (category === 'crafting') group = 'Ремесло';
+    else if (category === 'music') group = 'Музыкальные инструменты';
+    else if (category === 'tools') group = 'Инструменты';
+
+    let ac = stats['Класс защиты'] || '';
+    if (!ac && item.kind === 'shield') ac = '+2';
+
+    const entry = {
       key: 'equipment:' + item.id,
       source: 'equipment',
       id: item.id,
@@ -109,12 +187,30 @@ function buildCatalog() {
       nameEn: item.nameEn || '',
       category,
       group,
+      groupId,
       typeLabel: item.typeLine || '',
       weight: parseWeight(weightText),
       price: parsePrice(priceText),
       weightText,
-      priceText
-    });
+      priceText,
+      damage: stats['Урон'] || '',
+      ac,
+      contents: []
+    };
+    list.push(entry);
+    rawEquipById.set(entry.key, item);
+  });
+
+  const eqByNormName = new Map();
+  list.forEach(entry => {
+    const key = normalizeSearch(entry.name);
+    if (key && !eqByNormName.has(key)) eqByNormName.set(key, entry);
+  });
+
+  list.forEach(entry => {
+    if (entry.category !== 'packs') return;
+    const raw = rawEquipById.get(entry.key);
+    entry.contents = parsePackContents(raw, eqByNormName);
   });
 
   (ITEMS || []).forEach(item => {
@@ -126,11 +222,15 @@ function buildCatalog() {
       nameEn: item.nameEn || '',
       category: 'magic',
       group: itemTypeLabels.get(item.type) || item.typeLine || 'Магические предметы',
+      groupId: item.type || '',
       typeLabel: item.typeLine || '',
       weight: null,
       price: parsePrice(item.price),
       weightText: '',
-      priceText: item.price || ''
+      priceText: item.price || '',
+      damage: '',
+      ac: '',
+      contents: []
     });
   });
 
@@ -299,9 +399,20 @@ function setActionError(text) {
   if (el) el.textContent = text || '';
 }
 
-function setSellError(text) {
-  const el = $('inv-sell-error');
-  if (el) el.textContent = text || '';
+function formatEntryStats(entry) {
+  const parts = [];
+  if (entry.category !== 'magic' && entry.weight != null) {
+    parts.push(`${formatWeight(entry.weight)} фунт`);
+  }
+  if (entry.price != null) parts.push(formatPrice(entry.price));
+  else if (entry.priceText) parts.push(entry.priceText);
+  return parts.join(', ');
+}
+
+function formatEntryExtra(entry) {
+  if (entry.category === 'weapon' && entry.damage) return `Урон: ${entry.damage}`;
+  if (entry.category === 'armor' && entry.ac) return `КД: ${entry.ac}`;
+  return '';
 }
 
 function hideCatalogResults() {
@@ -356,11 +467,12 @@ function renderCatalogResults(options = {}) {
 
   const groups = new Map();
   matches.forEach(entry => {
-    const groupKey = `${entry.category}::${entry.group}`;
+    const groupKey = `${entry.category}::${entry.groupId || entry.group}`;
     if (!groups.has(groupKey)) {
       groups.set(groupKey, {
         category: entry.category,
         group: entry.group,
+        groupId: entry.groupId || '',
         minPrice: priceValue(entry),
         items: []
       });
@@ -371,7 +483,24 @@ function renderCatalogResults(options = {}) {
     if (p < g.minPrice) g.minPrice = p;
   });
 
+  const groupRank = (group, order) => {
+    const idx = order.indexOf(group.groupId);
+    return idx === -1 ? 999 : idx;
+  };
   const groupList = Array.from(groups.values()).sort((a, b) => {
+    const ca = CATEGORY_ORDER.indexOf(a.category);
+    const cb = CATEGORY_ORDER.indexOf(b.category);
+    if (ca !== cb) return ca - cb;
+    if (a.category === 'weapon') {
+      const ra = groupRank(a, WEAPON_GROUP_ORDER);
+      const rb = groupRank(b, WEAPON_GROUP_ORDER);
+      if (ra !== rb) return ra - rb;
+    }
+    if (a.category === 'armor') {
+      const ra = groupRank(a, ARMOR_GROUP_ORDER);
+      const rb = groupRank(b, ARMOR_GROUP_ORDER);
+      if (ra !== rb) return ra - rb;
+    }
     if (a.minPrice !== b.minPrice) return a.minPrice - b.minPrice;
     return a.group.localeCompare(b.group, 'ru');
   });
@@ -383,16 +512,20 @@ function renderCatalogResults(options = {}) {
       : `${categoryLabel(g.category)} — ${g.group}`;
     const rows = g.items.map(entry => {
       const active = selectedCatalogKey === entry.key ? ' active' : '';
-      const weightInfo = entry.weight != null
-        ? `Вес: ${formatWeight(entry.weight)} фунт.`
-        : 'Вес: —';
-      const priceInfo = entry.price != null
-        ? `Цена: ${formatPrice(entry.price)}`
-        : (entry.priceText ? `Цена: ${entry.priceText}` : 'Цена: —');
-      return `<button type="button" class="inv-catalog-item${active}" data-inv-catalog="${escapeAttr(entry.key)}">
+      const stats = formatEntryStats(entry);
+      const extra = formatEntryExtra(entry);
+      const mainButton = `<button type="button" class="inv-catalog-item${active}" data-inv-catalog="${escapeAttr(entry.key)}">
         <span class="inv-catalog-name">${escapeHtml(entry.name)}</span>
-        <span class="inv-catalog-stats">${escapeHtml(weightInfo)} · ${escapeHtml(priceInfo)}</span>
+        ${extra ? `<span class="inv-catalog-extra">${escapeHtml(extra)}</span>` : ''}
+        <span class="inv-catalog-stats">${escapeHtml(stats)}</span>
       </button>`;
+      if (entry.category === 'packs') {
+        return `<div class="inv-catalog-item-wrap">
+          ${mainButton}
+          <button type="button" class="secondary small inv-catalog-options" data-inv-pack-options="${escapeAttr(entry.key)}" title="Состав набора" aria-label="Состав набора">☰</button>
+        </div>`;
+      }
+      return mainButton;
     }).join('');
     return `<div class="inv-catalog-group">
       <div class="inv-catalog-group-title">${escapeHtml(title)}</div>
@@ -418,18 +551,18 @@ function renderSelectedPreview() {
     preview.innerHTML = '';
     return;
   }
-  const weightInfo = entry.weight != null ? `Вес: ${formatWeight(entry.weight)} фунт.` : 'Вес: —';
-  const priceInfo = entry.price != null
-    ? `Цена: ${formatPrice(entry.price)}`
-    : (entry.priceText ? `Цена: ${entry.priceText}` : 'Цена: —');
-  const manualNote = (entry.weight == null || entry.price == null)
+  const stats = formatEntryStats(entry);
+  const extra = formatEntryExtra(entry);
+  const missingWeight = entry.category !== 'magic' && entry.weight == null;
+  const manualNote = (missingWeight || entry.price == null)
     ? '<span class="inv-selected-note">Вес или цена не указаны — после добавления задайте их в меню ☰ → «Настроить вес/цену».</span>'
     : '';
   preview.hidden = false;
   preview.innerHTML = `
     <div class="inv-selected-info">
       <span class="inv-selected-name">${escapeHtml(entry.name)}</span>
-      <span class="inv-selected-stats">${escapeHtml(weightInfo)} · ${escapeHtml(priceInfo)}</span>
+      ${extra ? `<span class="inv-selected-extra">${escapeHtml(extra)}</span>` : ''}
+      ${stats ? `<span class="inv-selected-stats">${escapeHtml(stats)}</span>` : ''}
       ${manualNote}
     </div>
     <div class="inv-selected-actions">
@@ -622,58 +755,97 @@ function saveItemConfig() {
   closeItemActionModal();
 }
 
-function openSellModal() {
-  const item = getActionItem();
-  const modal = $('modal-inv-sell');
-  if (!item || !modal) return;
-  const qty = Math.max(1, Number(item.qty) || 1);
-  const standard = round2((Number(item.price) || 0) * qty);
-  if ($('inv-sell-item-id')) $('inv-sell-item-id').value = item.id;
-  if ($('inv-sell-item-name')) $('inv-sell-item-name').textContent = `${item.name}${qty > 1 ? ` (${qty} шт.)` : ''}`;
-  const stdEl = $('inv-sell-standard');
-  if (stdEl) {
-    stdEl.textContent = standard > 0
-      ? `Стандартная цена: ${formatPrice(standard)}${qty > 1 ? ` (${qty} шт. × ${formatPrice(item.price)})` : ''}`
-      : 'Стандартная цена не указана';
-  }
-  if ($('inv-sell-price')) $('inv-sell-price').value = standard > 0 ? String(standard) : '';
-  setSellError('');
+/* ---------- Состав набора ---------- */
+
+function getPackEntry(key) {
+  if (!key) return null;
+  const entry = getCatalog().find(e => e.key === key);
+  return entry && entry.category === 'packs' ? entry : null;
+}
+
+function updatePackSummary() {
+  const entry = getPackEntry(packModalKey);
+  const summaryEl = $('inv-pack-summary');
+  if (!entry || !summaryEl) return;
+  let count = 0;
+  let weight = 0;
+  let price = 0;
+  entry.contents.forEach((c, idx) => {
+    if (!packSelection.has(idx)) return;
+    count += c.qty;
+    weight += (Number(c.weight) || 0) * c.qty;
+    price += (Number(c.price) || 0) * c.qty;
+  });
+  summaryEl.innerHTML = `
+    <span>Выбрано: <b>${count} шт.</b></span>
+    <span>Вес: <b>${formatWeight(weight)} фунт</b></span>
+    <span>Стоимость: <b>${formatPrice(price)}</b></span>
+  `;
+}
+
+function renderPackModal() {
+  const entry = getPackEntry(packModalKey);
+  const itemsEl = $('inv-pack-items');
+  if (!entry || !itemsEl) return;
+  itemsEl.innerHTML = entry.contents.map((c, idx) => {
+    const checked = packSelection.has(idx) ? 'checked' : '';
+    const parts = [];
+    if (c.weight != null) parts.push(`${formatWeight(c.weight * c.qty)} фунт`);
+    if (c.price != null) parts.push(formatPrice(c.price * c.qty));
+    return `<label class="inv-pack-item">
+      <input type="checkbox" data-inv-pack-item="${idx}" ${checked}>
+      <span class="inv-pack-item-name">${escapeHtml(c.name)}</span>
+      <span class="inv-pack-item-qty">× ${c.qty}</span>
+      <span class="inv-pack-item-stats">${escapeHtml(parts.join(', '))}</span>
+    </label>`;
+  }).join('');
+  updatePackSummary();
+}
+
+function openPackModal(key) {
+  const entry = getPackEntry(key);
+  const modal = $('modal-inv-pack');
+  if (!entry || !modal) return;
+  packModalKey = key;
+  packSelection = new Set(entry.contents.map((_, idx) => idx));
+  if ($('inv-pack-key')) $('inv-pack-key').value = key;
+  if ($('inv-pack-title')) $('inv-pack-title').textContent = entry.name;
+  const errEl = $('inv-pack-error');
+  if (errEl) errEl.textContent = '';
+  renderPackModal();
   modal.style.display = 'flex';
 }
 
-function closeSellModal() {
-  const modal = $('modal-inv-sell');
+function closePackModal() {
+  const modal = $('modal-inv-pack');
   if (modal) modal.style.display = 'none';
+  packModalKey = null;
+  packSelection = new Set();
 }
 
-function confirmSell() {
+function confirmPack() {
   const m = getActiveMember();
-  const item = getActionItem();
-  if (!m || !item) return;
-  const raw = parseNumber($('inv-sell-price') ? $('inv-sell-price').value : '');
-  if (raw === null || raw < 0) {
-    setSellError('Введите стоимость продажи');
+  const entry = getPackEntry(packModalKey);
+  if (!m || !entry) return;
+  if (!packSelection.size) {
+    const errEl = $('inv-pack-error');
+    if (errEl) errEl.textContent = 'Выберите хотя бы один предмет';
     return;
   }
-  const sale = round2(raw);
-  m.inventory = getInventory(m).filter(it => it.id !== item.id);
-  if (sale > 0) {
-    if (m.type === 'Игрок') {
-      const acc = ensureAccount(m.name);
-      acc.personalIn = roundTenths(acc.personalIn + sale);
-    }
-    const d = state.date || {};
-    const monthName = MONTHS && MONTHS[(d.month || 1) - 1] ? MONTHS[(d.month || 1) - 1] : '';
-    const dateStr = `${d.day || 1} ${monthName}`.trim();
-    state.history.unshift({ date: dateStr, text: `${m.type === 'Игрок' ? 'Игрок' : 'НИП'} ${m.name} продал «${item.name}» за ${formatPrice(sale)}` });
-    if (state.history.length > 300) state.history.pop();
-  }
+  Array.from(packSelection).sort((a, b) => a - b).forEach(idx => {
+    const c = entry.contents[idx];
+    if (!c) return;
+    addItemToInventory(m, {
+      name: c.name,
+      category: normalizeCategory(c.category),
+      qty: c.qty,
+      weight: c.weight != null ? c.weight : 0,
+      price: c.price != null ? c.price : 0
+    });
+  });
   persist();
-  closeSellModal();
-  closeItemActionModal();
+  closePackModal();
   refreshInventoryView();
-  if (typeof window.__renderBank === 'function') window.__renderBank();
-  if (typeof window.__renderHeader === 'function') window.__renderHeader();
 }
 
 function warehouseCategoryFor(category) {
@@ -840,6 +1012,12 @@ function bindInventoryHandlers() {
   const results = $('inv-search-results');
   if (results) {
     results.addEventListener('click', e => {
+      const optionsBtn = e.target.closest('[data-inv-pack-options]');
+      if (optionsBtn) {
+        e.stopPropagation();
+        openPackModal(optionsBtn.dataset.invPackOptions);
+        return;
+      }
       const btn = e.target.closest('[data-inv-catalog]');
       if (!btn) return;
       selectCatalogEntry(btn.dataset.invCatalog);
@@ -882,8 +1060,6 @@ function bindInventoryHandlers() {
 
   const actionConfigBtn = $('btn-inv-action-config');
   if (actionConfigBtn) actionConfigBtn.addEventListener('click', openConfigPanel);
-  const actionSellBtn = $('btn-inv-action-sell');
-  if (actionSellBtn) actionSellBtn.addEventListener('click', openSellModal);
   const actionWarehouseBtn = $('btn-inv-action-warehouse');
   if (actionWarehouseBtn) actionWarehouseBtn.addEventListener('click', sendItemToWarehouse);
   const actionTransferBtn = $('btn-inv-action-transfer');
@@ -896,10 +1072,24 @@ function bindInventoryHandlers() {
   const configBackBtn = $('btn-inv-config-back');
   if (configBackBtn) configBackBtn.addEventListener('click', backToActionButtons);
 
-  const sellConfirmBtn = $('btn-inv-sell-confirm');
-  if (sellConfirmBtn) sellConfirmBtn.addEventListener('click', confirmSell);
-  const sellCancelBtn = $('btn-inv-sell-cancel');
-  if (sellCancelBtn) sellCancelBtn.addEventListener('click', closeSellModal);
+  const packItems = $('inv-pack-items');
+  if (packItems) {
+    packItems.addEventListener('change', e => {
+      const cb = e.target.closest('[data-inv-pack-item]');
+      if (!cb) return;
+      const idx = parseInt(cb.dataset.invPackItem, 10);
+      if (!Number.isInteger(idx)) return;
+      if (cb.checked) packSelection.add(idx);
+      else packSelection.delete(idx);
+      const errEl = $('inv-pack-error');
+      if (errEl) errEl.textContent = '';
+      updatePackSummary();
+    });
+  }
+  const packConfirmBtn = $('btn-inv-pack-confirm');
+  if (packConfirmBtn) packConfirmBtn.addEventListener('click', confirmPack);
+  const packCancelBtn = $('btn-inv-pack-cancel');
+  if (packCancelBtn) packCancelBtn.addEventListener('click', closePackModal);
 
   const transferList = $('inv-transfer-list');
   if (transferList) {

@@ -2002,9 +2002,29 @@ button.pink-btn:hover { background: #d66ab0; }
   background: rgba(255, 184, 107, 0.12);
   border-color: var(--gold);
 }
+.inv-catalog-item-wrap {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+.inv-catalog-item-wrap .inv-catalog-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.inv-catalog-options {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
 .inv-catalog-name {
   font-size: 0.86rem;
   font-weight: 700;
+}
+.inv-catalog-extra {
+  font-size: 0.74rem;
+  color: var(--gold);
+  white-space: nowrap;
 }
 .inv-catalog-stats {
   margin-left: auto;
@@ -2033,6 +2053,7 @@ button.pink-btn:hover { background: #d66ab0; }
   min-width: 0;
 }
 .inv-selected-name { font-weight: 700; }
+.inv-selected-extra { font-size: 0.78rem; color: var(--gold); }
 .inv-selected-stats { font-size: 0.78rem; color: var(--text-dim); }
 .inv-selected-note {
   display: block;
@@ -2203,15 +2224,58 @@ button.pink-btn:hover { background: #d66ab0; }
   font-weight: 500;
 }
 .inv-transfer-name { font-weight: 600; }
-.inv-sell-name {
-  margin-bottom: 4px;
-  font-size: 0.95rem;
-  font-weight: 700;
+.inv-pack-modal { max-width: 520px; }
+.inv-pack-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
 }
-.inv-sell-standard {
-  margin-bottom: 4px;
+.inv-pack-summary b { color: var(--gold); }
+.inv-pack-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+.inv-pack-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
   font-size: 0.84rem;
-  color: var(--gold);
+}
+.inv-pack-item input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  cursor: pointer;
+}
+.inv-pack-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+.inv-pack-item-qty {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.inv-pack-item-stats {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 @media (max-width: 640px) {
   .inv-search-row { flex-direction: column; }

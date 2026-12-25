@@ -4,10 +4,7 @@
 
 import { $, state, persist } from './core.js';
 
-const APPEARANCE_KEYS = [
-  'gender', 'age', 'height', 'weight', 'build',
-  'eyes', 'hair', 'skin', 'marks', 'other'
-];
+const APPEARANCE_KEYS = ['gender', 'age', 'height', 'weight', 'other'];
 
 let appearanceBound = false;
 
@@ -35,16 +32,16 @@ export function openAppearanceForMember(memberId) {
   const app = ensureAppearance(m);
   if ($('appearance-member-id')) $('appearance-member-id').value = m.id;
   if ($('appearance-character-name')) $('appearance-character-name').textContent = m.name;
+  let gender = app.gender || '';
+  if (gender && gender !== 'Женский' && gender !== 'Мужской') {
+    if (/жен/i.test(gender)) gender = 'Женский';
+    else if (/муж/i.test(gender)) gender = 'Мужской';
+  }
   const values = {
-    gender: app.gender,
+    gender,
     age: app.age,
     height: app.height,
-    weight: app.weight || (m.weight ? `${m.weight} фунт.` : ''),
-    build: app.build,
-    eyes: app.eyes,
-    hair: app.hair,
-    skin: app.skin,
-    marks: app.marks,
+    weight: app.weight || (m.weight ? String(m.weight) : ''),
     other: app.other
   };
   Object.keys(values).forEach(key => {

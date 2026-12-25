@@ -96,8 +96,7 @@ export function createDefaultWeaponProficiencies() {
 
 export function createDefaultAppearance() {
   return {
-    gender: '', age: '', height: '', weight: '', build: '',
-    eyes: '', hair: '', skin: '', marks: '', other: ''
+    gender: '', age: '', height: '', weight: '', other: ''
   };
 }
 
@@ -264,7 +263,8 @@ export function loadState() {
         const qtyRaw = Number(it.qty);
         const weightRaw = Number(it.weight);
         const priceRaw = Number(it.price);
-        const cat = ['equipment', 'magic', 'weapon', 'armor', 'other'].includes(it.category) ? it.category : 'other';
+        const allowedCats = ['equipment', 'magic', 'weapon', 'armor', 'packs', 'focus', 'ammunition', 'crafting', 'music', 'tools', 'other'];
+        const cat = allowedCats.includes(it.category) ? it.category : 'other';
         return {
           id: (typeof it.id === 'string' && it.id) ? it.id : 'inv-' + Math.random().toString(36).slice(2, 10),
           name: typeof it.name === 'string' ? it.name : String(it.name || ''),

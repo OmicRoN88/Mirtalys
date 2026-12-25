@@ -310,7 +310,6 @@
       <div class="char-card-actions-left">
         <button id="btn-save-character-card" class="success-btn">Сохранить</button>
         <button id="btn-character-progress" class="secondary">Прокачка</button>
-        <button id="btn-character-inventory" class="secondary">Инвентарь</button>
         <button id="btn-character-appearance" class="secondary">Внешность</button>
       </div>
       <button id="btn-cancel-character-card" class="secondary">Отмена</button>
@@ -357,7 +356,12 @@
           <option value="weapon">Оружие</option>
           <option value="armor">Доспехи и щиты</option>
           <option value="magic">Магические предметы</option>
-          <option value="other">Прочее</option>
+          <option value="packs">Наборы</option>
+          <option value="focus">Фокусировки</option>
+          <option value="ammunition">Боеприпасы</option>
+          <option value="crafting">Ремесло</option>
+          <option value="music">Музыка</option>
+          <option value="tools">Инструменты</option>
         </select>
       </div>
       <div id="inv-selected-preview" class="inv-selected-preview" hidden></div>
@@ -376,7 +380,6 @@
     <input type="hidden" id="inv-action-item-id">
     <div id="inv-action-buttons" class="inv-action-buttons">
       <button type="button" id="btn-inv-action-config" class="secondary">Настроить вес/цену</button>
-      <button type="button" id="btn-inv-action-sell" class="secondary">Продать</button>
       <button type="button" id="btn-inv-action-warehouse" class="secondary">Отправить на склад</button>
       <button type="button" id="btn-inv-action-transfer" class="secondary">Передать игроку</button>
       <button type="button" id="btn-inv-action-discard" class="danger">Выкинуть</button>
@@ -410,22 +413,18 @@
   </div>
 </div>
 
-<div class="modal-overlay" id="modal-inv-sell" style="display:none;">
-  <div class="modal inv-small-modal">
+<div class="modal-overlay" id="modal-inv-pack" style="display:none;">
+  <div class="modal inv-small-modal inv-pack-modal">
     <button class="modal-close" data-close>×</button>
-    <h2>Продать предмет</h2>
-    <input type="hidden" id="inv-sell-item-id">
-    <div id="inv-sell-item-name" class="inv-sell-name"></div>
-    <div id="inv-sell-standard" class="inv-sell-standard"></div>
-    <div class="field" style="margin-top:10px;">
-      <label for="inv-sell-price">Стоимость продажи (ЗМ)</label>
-      <input type="number" id="inv-sell-price" min="0" step="0.01">
+    <h2 id="inv-pack-title">Набор</h2>
+    <input type="hidden" id="inv-pack-key">
+    <div id="inv-pack-summary" class="inv-pack-summary"></div>
+    <div id="inv-pack-items" class="inv-pack-items"></div>
+    <div class="actions inv-pack-actions">
+      <button type="button" id="btn-inv-pack-confirm" class="success-btn">Подтвердить</button>
+      <button type="button" id="btn-inv-pack-cancel" class="secondary">Отмена</button>
     </div>
-    <div class="actions" style="margin-top:10px;">
-      <button type="button" id="btn-inv-sell-confirm" class="success-btn">Подтвердить</button>
-      <button type="button" id="btn-inv-sell-cancel" class="secondary">Отмена</button>
-    </div>
-    <div class="error" id="inv-sell-error"></div>
+    <div class="error" id="inv-pack-error"></div>
   </div>
 </div>
 
@@ -439,49 +438,29 @@
     <div class="row">
       <div class="field">
         <label for="app-gender">Пол</label>
-        <input type="text" id="app-gender" placeholder="Например, женский">
+        <select id="app-gender">
+          <option value="">— выберите —</option>
+          <option value="Женский">Женский</option>
+          <option value="Мужской">Мужской</option>
+        </select>
       </div>
       <div class="field">
         <label for="app-age">Возраст</label>
-        <input type="text" id="app-age" placeholder="Например, 120 лет">
+        <input type="text" id="app-age">
       </div>
       <div class="field">
-        <label for="app-height">Рост</label>
-        <input type="text" id="app-height" placeholder="Например, 180 см">
+        <label for="app-height">Рост, см</label>
+        <input type="text" id="app-height">
       </div>
       <div class="field">
-        <label for="app-weight">Вес</label>
-        <input type="text" id="app-weight" placeholder="Например, 75 кг">
+        <label for="app-weight">Вес, фунт</label>
+        <input type="text" id="app-weight">
       </div>
-    </div>
-
-    <div class="row">
-      <div class="field">
-        <label for="app-build">Телосложение</label>
-        <input type="text" id="app-build" placeholder="Например, стройное">
-      </div>
-      <div class="field">
-        <label for="app-eyes">Цвет глаз</label>
-        <input type="text" id="app-eyes" placeholder="Например, зелёные">
-      </div>
-      <div class="field">
-        <label for="app-hair">Цвет волос</label>
-        <input type="text" id="app-hair" placeholder="Например, тёмные">
-      </div>
-      <div class="field">
-        <label for="app-skin">Цвет кожи</label>
-        <input type="text" id="app-skin" placeholder="Например, смуглая">
-      </div>
-    </div>
-
-    <div class="field" style="margin-bottom: 10px;">
-      <label for="app-marks">Особые приметы</label>
-      <input type="text" id="app-marks" placeholder="Шрамы, татуировки, украшения...">
     </div>
 
     <div class="field">
-      <label for="app-other">Прочее</label>
-      <textarea id="app-other" rows="4" placeholder="Любые другие детали внешности"></textarea>
+      <label for="app-other">Общее описание внешности</label>
+      <textarea id="app-other" rows="4" placeholder="Телосложение, цвет глаз, волос, кожи. Особые приметы"></textarea>
     </div>
 
     <div class="actions" style="margin-top: 12px;">

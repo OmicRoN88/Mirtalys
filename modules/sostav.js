@@ -97,6 +97,7 @@ export function renderMembers() {
         </div>
         <div class="member-row-actions">
           <button class="small success-btn" data-open-card="${m.id}">Карточка</button>
+          <button class="small secondary" data-open-inventory="${m.id}">Инвентарь</button>
           <button class="danger small" data-fire="${m.id}">Уволить</button>
         </div>
       </div>
@@ -106,6 +107,10 @@ export function renderMembers() {
 
   list.querySelectorAll('[data-open-card]').forEach(el => {
     el.addEventListener('click', () => openCharacterCard(el.dataset.openCard));
+  });
+
+  list.querySelectorAll('[data-open-inventory]').forEach(el => {
+    el.addEventListener('click', () => openInventoryForMember(el.dataset.openInventory));
   });
 
   list.querySelectorAll('[data-fire]').forEach(el => {
@@ -314,8 +319,7 @@ function saveCharacterCard() {
   }
 
   persist();
-  cardInitialSnapshot = '';
-  $('modal-character-card').style.display = 'none';
+  cardInitialSnapshot = getCardSnapshot();
   renderMembers();
   if (typeof window.__renderBank === 'function') window.__renderBank();
   if (typeof window.__renderHeader === 'function') window.__renderHeader();
@@ -428,11 +432,6 @@ export function initSostavHandlers() {
   if (btnProgress) btnProgress.addEventListener('click', () => {
     const memberId = $('cc-id') ? $('cc-id').value : '';
     if (memberId) openProgressionForMember(memberId);
-  });
-  const btnInventory = $('btn-character-inventory');
-  if (btnInventory) btnInventory.addEventListener('click', () => {
-    const memberId = $('cc-id') ? $('cc-id').value : '';
-    if (memberId) openInventoryForMember(memberId);
   });
   const btnAppearance = $('btn-character-appearance');
   if (btnAppearance) btnAppearance.addEventListener('click', () => {
