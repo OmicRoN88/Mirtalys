@@ -267,6 +267,8 @@ button {
 }
 button:hover { background: var(--accent-hover); }
 button:active { transform: scale(0.98); }
+button:focus,
+button:focus-visible { outline: none; }
 button.secondary {
   background: var(--panel-2);
   border: 1px solid var(--border);

@@ -984,19 +984,30 @@ function openTransferModal() {
   }
   if (remainingEl) remainingEl.textContent = `Осталось у предмета: ${qty} шт.`;
   if (errEl) errEl.textContent = '';
-  const others = state.members.filter(x => x && !x.fired && x.id !== m.id);
+  const others = state.members.filter(x =>
+    x && !x.fired && x.id !== m.id && x.type === 'Игрок'
+  );
   if (!others.length) {
-    list.innerHTML = '<div class="empty">Нет других членов состава</div>';
+    list.innerHTML = '<div class="empty">Нет других игроков в составе</div>';
   } else {
-    list.innerHTML = others.map(x => {
-      const role = x.type === 'Игрок' ? 'Игрок' : 'НИП';
-      return `<button type="button" class="add-player-row inv-transfer-row" data-inv-transfer-member="${escapeAttr(x.id)}">
-        <span class="inv-transfer-name">${escapeHtml(x.name)}</span>
-        <span class="hint">${escapeHtml(role)}</span>
-      </button>`;
-    }).join('');
+    list.innerHTML = others.map(x => `<button type="button" class="add-player-row inv-transfer-row" data-inv-transfer-member="${escapeAttr(x.id)}">
+      <span class="inv-transfer-name">${escapeHtml(x.name)}</span>
+      <span class="hint">Игрок</span>
+    </button>`).join('');
   }
   modal.style.display = 'flex';
+}
+
+function adjustTransferQty(delta) {
+  const input = $('inv-transfer-qty');
+  if (!input) return;
+  const max = parseInt(input.max, 10) || 1;
+  let value = parseInt(input.value, 10);
+  if (!Number.isFinite(value)) value = 1;
+  value = Math.max(1, Math.min(max, value + delta));
+  input.value = String(value);
+  const errEl = $('inv-transfer-error');
+  if (errEl) errEl.textContent = '';
 }
 
 function closeTransferModal() {
@@ -1009,7 +1020,7 @@ async function transferItemToMember(targetId) {
   const item = getActionItem();
   if (!m || !item) return;
   const target = getMember(targetId);
-  if (!target || target.id === m.id) return;
+  if (!target || target.id === m.id || target.type !== 'Игрок' || target.fired) return;
   const errEl = $('inv-transfer-error');
   if (errEl) errEl.textContent = '';
   const maxQty = Math.max(1, Number(item.qty) || 1);
@@ -1261,6 +1272,15 @@ function bindInventoryHandlers() {
       transferItemToMember(btn.dataset.invTransferMember);
     });
   }
+  const transferMinus = $('btn-inv-transfer-minus');
+  if (transferMinus) transferMinus.addEventListener('click', () => adjustTransferQty(-1));
+  const transferPlus = $('btn-inv-transfer-plus');
+  if (transferPlus) transferPlus.addEventListener('click', () => adjustTransferQty(1));
+  const transferQty = $('inv-transfer-qty');
+  if (transferQty) transferQty.addEventListener('input', () => {
+    const errEl = $('inv-transfer-error');
+    if (errEl) errEl.textContent = '';
+  });
 }
 
 export function initInventoryHandlers() {

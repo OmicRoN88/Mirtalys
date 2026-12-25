@@ -142,6 +142,9 @@ document.addEventListener('keydown', e => {
   const topmost = openOverlays[openOverlays.length - 1];
   if (topmost) {
     closeModal(topmost);
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
     e.preventDefault();
   }
 });
