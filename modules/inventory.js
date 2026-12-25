@@ -11,6 +11,7 @@ import {
 import { showConfirm } from './dialogi.js';
 import { EQUIPMENT, EQUIPMENT_GROUPS } from './equipment-data.js';
 import { ITEMS, ITEM_TYPES } from './items-data.js';
+import { SPECIES } from './species-data.js';
 
 const CATEGORY_LABELS = {
   equipment: 'Снаряжение',
@@ -23,7 +24,6 @@ const CATEGORY_LABELS = {
 const COIN_RATE = { 'зм': 1, 'см': 0.1, 'мм': 0.01, 'эм': 0.5, 'пм': 10 };
 
 let catalog = null;
-let cart = [];
 let selectedCatalogKey = null;
 let actionItemId = null;
 let inventoryBound = false;
@@ -162,16 +162,55 @@ function makeItemId() {
   return 'inv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
-function getCharacterWeight(m) {
+function getStrengthScore(m) {
   const cardModal = $('modal-character-card');
   if (m && cardModal && cardModal.style.display !== 'none') {
     const ccId = $('cc-id');
     if (ccId && ccId.value === m.id) {
-      const current = parseNumber($('cc-weight') ? $('cc-weight').value : '');
-      if (current !== null) return Math.max(0, current);
+      const input = $('cc-ability-str');
+      if (input) {
+        const live = parseInt(input.value, 10);
+        if (Number.isFinite(live) && live > 0) return Math.min(30, live);
+      }
     }
   }
-  return Math.max(0, Number(m && m.weight) || 0);
+  const score = m && m.abilities ? Number(m.abilities.str) : 10;
+  return Number.isFinite(score) && score > 0 ? Math.min(30, score) : 10;
+}
+
+function getSpeciesText(m) {
+  const cardModal = $('modal-character-card');
+  if (m && cardModal && cardModal.style.display !== 'none') {
+    const ccId = $('cc-id');
+    if (ccId && ccId.value === m.id) {
+      const input = $('cc-species');
+      if (input) return input.value || '';
+    }
+  }
+  return (m && m.species) || '';
+}
+
+function hasDoubleCarryCapacity(m) {
+  const speciesText = normalizeSearch(getSpeciesText(m));
+  if (!speciesText) return false;
+  if (speciesText.includes('голиаф') || speciesText.includes('goliath')) return true;
+  const sp = (SPECIES || []).find(s =>
+    speciesText.includes(normalizeSearch(s.name)) ||
+    (s.nameEn && speciesText.includes(normalizeSearch(s.nameEn)))
+  );
+  if (!sp) return false;
+  const features = [];
+  (sp.features || []).forEach(f => features.push(f));
+  (sp.variants || []).forEach(v => {
+    (v.features || []).forEach(f => features.push(f));
+  });
+  const text = normalizeSearch(features.map(f => `${f.name || ''} ${f.html || ''}`).join(' '));
+  return text.includes('грузоподъемност') && (
+    text.includes('на один размер больше') ||
+    text.includes('двойн') ||
+    text.includes('вдвое') ||
+    text.includes('два раза')
+  );
 }
 
 function computeTotals(m) {
@@ -185,13 +224,58 @@ function computeTotals(m) {
     equipWeight += weight * qty;
     totalCost += price * qty;
   });
-  const charWeight = getCharacterWeight(m);
-  return {
-    equipWeight,
-    charWeight,
-    combined: equipWeight + charWeight,
-    totalCost
-  };
+  return { equipWeight, totalCost };
+}
+
+function updateCarry(m, weight) {
+  const str = getStrengthScore(m);
+  const doubled = hasDoubleCarryCapacity(m);
+  const multiplier = doubled ? 2 : 1;
+  const limit1 = str * 15 * multiplier;
+  const limit2 = str * 30 * multiplier;
+
+  const curEl = $('inv-carry-current');
+  const lim1El = $('inv-carry-limit1');
+  const lim2El = $('inv-carry-limit2');
+  if (curEl) curEl.textContent = formatWeight(weight);
+  if (lim1El) lim1El.textContent = formatWeight(limit1);
+  if (lim2El) lim2El.textContent = formatWeight(limit2);
+
+  const greenFill = $('inv-carry-fill-green');
+  const yellowFill = $('inv-carry-fill-yellow');
+  if (greenFill) {
+    const greenPct = limit2 > 0 ? Math.min(weight, limit1) / limit2 * 100 : 0;
+    greenFill.style.width = `${Math.max(0, Math.min(100, greenPct))}%`;
+  }
+  if (yellowFill) {
+    const yellowPct = limit2 > 0 ? Math.min(Math.max(weight - limit1, 0), limit2 - limit1) / limit2 * 100 : 0;
+    yellowFill.style.width = `${Math.max(0, Math.min(100, yellowPct))}%`;
+  }
+
+  const carryEl = $('inv-carry');
+  if (carryEl) {
+    carryEl.classList.toggle('over-1', weight > limit1);
+    carryEl.classList.toggle('over-2', weight > limit2);
+  }
+
+  const noteEl = $('inv-carry-note');
+  if (noteEl) {
+    const parts = [`Сила ${str}`];
+    if (doubled) parts.push('грузоподъёмность ×2 (Мощное телосложение)');
+    noteEl.textContent = parts.join(' · ');
+  }
+
+  const statusEl = $('inv-carry-status');
+  if (statusEl) {
+    let status = '';
+    if (weight > limit1) {
+      status += '<div class="inv-carry-warning">Превышен лимит переносимого веса: скорость снижается до 5 футов.</div>';
+    }
+    if (weight > limit2) {
+      status += '<div class="inv-carry-danger">Превышен предел толкания/подъёма: такой груз невозможно сдвинуть с места.</div>';
+    }
+    statusEl.innerHTML = status;
+  }
 }
 
 function updateTotals() {
@@ -199,13 +283,10 @@ function updateTotals() {
   if (!m) return;
   const totals = computeTotals(m);
   const equipEl = $('inv-total-weight');
-  const combinedEl = $('inv-total-weight-char');
-  const charEl = $('inv-char-weight');
   const costEl = $('inv-total-cost');
-  if (equipEl) equipEl.textContent = `${formatWeight(totals.equipWeight)} фнт.`;
-  if (combinedEl) combinedEl.textContent = `${formatWeight(totals.combined)} фнт.`;
-  if (charEl) charEl.textContent = formatWeight(totals.charWeight);
+  if (equipEl) equipEl.textContent = `${formatWeight(totals.equipWeight)} фунт.`;
   if (costEl) costEl.textContent = formatPrice(totals.totalCost);
+  updateCarry(m, totals.equipWeight);
 }
 
 function setInventoryError(text) {
@@ -218,27 +299,46 @@ function setActionError(text) {
   if (el) el.textContent = text || '';
 }
 
-function renderCatalogResults() {
+function setSellError(text) {
+  const el = $('inv-sell-error');
+  if (el) el.textContent = text || '';
+}
+
+function hideCatalogResults() {
+  const resultsEl = $('inv-search-results');
+  if (resultsEl) {
+    resultsEl.hidden = true;
+    resultsEl.innerHTML = '';
+  }
+}
+
+function renderCatalogResults(options = {}) {
   const resultsEl = $('inv-search-results');
   if (!resultsEl) return;
   const search = $('inv-search');
   const filter = $('inv-category-filter');
   const rawQuery = search ? search.value.trim() : '';
   const category = filter ? filter.value : 'all';
+  const allowEmpty = !!options.allowEmpty;
+  const showAllInCategory = !rawQuery && allowEmpty && category !== 'all';
 
-  if (!rawQuery) {
-    resultsEl.hidden = true;
-    resultsEl.innerHTML = '';
+  if (!rawQuery && !showAllInCategory) {
+    hideCatalogResults();
     return;
   }
 
-  const query = normalizeSearch(rawQuery);
   const all = getCatalog();
-  const matches = all.filter(entry => {
-    if (category !== 'all' && entry.category !== category) return false;
-    const hay = `${normalizeSearch(entry.name)} ${normalizeSearch(entry.nameEn)}`;
-    return hay.includes(query);
-  });
+  let matches;
+  if (showAllInCategory) {
+    matches = all.filter(entry => entry.category === category);
+  } else {
+    const query = normalizeSearch(rawQuery);
+    matches = all.filter(entry => {
+      if (category !== 'all' && entry.category !== category) return false;
+      const hay = `${normalizeSearch(entry.name)} ${normalizeSearch(entry.nameEn)}`;
+      return hay.includes(query);
+    });
+  }
 
   if (!matches.length) {
     resultsEl.hidden = false;
@@ -254,11 +354,8 @@ function renderCatalogResults() {
     return a.name.localeCompare(b.name, 'ru');
   });
 
-  const limit = 80;
-  const shown = matches.slice(0, limit);
-
   const groups = new Map();
-  shown.forEach(entry => {
+  matches.forEach(entry => {
     const groupKey = `${entry.category}::${entry.group}`;
     if (!groups.has(groupKey)) {
       groups.set(groupKey, {
@@ -287,7 +384,7 @@ function renderCatalogResults() {
     const rows = g.items.map(entry => {
       const active = selectedCatalogKey === entry.key ? ' active' : '';
       const weightInfo = entry.weight != null
-        ? `Вес: ${formatWeight(entry.weight)} фнт.`
+        ? `Вес: ${formatWeight(entry.weight)} фунт.`
         : 'Вес: —';
       const priceInfo = entry.price != null
         ? `Цена: ${formatPrice(entry.price)}`
@@ -303,12 +400,8 @@ function renderCatalogResults() {
     </div>`;
   }).join('');
 
-  const hint = matches.length > limit
-    ? `<div class="inv-catalog-hint">Показано ${limit} из ${matches.length} — уточните запрос.</div>`
-    : '';
-
   resultsEl.hidden = false;
-  resultsEl.innerHTML = `${groupsHtml}${hint}`;
+  resultsEl.innerHTML = groupsHtml;
 }
 
 function getSelectedCatalogEntry() {
@@ -318,29 +411,31 @@ function getSelectedCatalogEntry() {
 
 function renderSelectedPreview() {
   const preview = $('inv-selected-preview');
-  const buyBtn = $('btn-inv-buy');
-  const freeBtn = $('btn-inv-free');
-  const entry = getSelectedCatalogEntry();
-  if (buyBtn) buyBtn.disabled = !entry;
-  if (freeBtn) freeBtn.disabled = !entry;
   if (!preview) return;
+  const entry = getSelectedCatalogEntry();
   if (!entry) {
     preview.hidden = true;
     preview.innerHTML = '';
     return;
   }
-  const weightInfo = entry.weight != null ? `Вес: ${formatWeight(entry.weight)} фнт.` : 'Вес: —';
+  const weightInfo = entry.weight != null ? `Вес: ${formatWeight(entry.weight)} фунт.` : 'Вес: —';
   const priceInfo = entry.price != null
     ? `Цена: ${formatPrice(entry.price)}`
     : (entry.priceText ? `Цена: ${entry.priceText}` : 'Цена: —');
   const manualNote = (entry.weight == null || entry.price == null)
-    ? '<span class="inv-selected-note">Вес или цена не указаны — после добавления задайте их в меню ☰ → «Настроить».</span>'
+    ? '<span class="inv-selected-note">Вес или цена не указаны — после добавления задайте их в меню ☰ → «Настроить вес/цену».</span>'
     : '';
   preview.hidden = false;
   preview.innerHTML = `
-    <span class="inv-selected-name">${escapeHtml(entry.name)}</span>
-    <span class="inv-selected-stats">${escapeHtml(weightInfo)} · ${escapeHtml(priceInfo)}</span>
-    ${manualNote}
+    <div class="inv-selected-info">
+      <span class="inv-selected-name">${escapeHtml(entry.name)}</span>
+      <span class="inv-selected-stats">${escapeHtml(weightInfo)} · ${escapeHtml(priceInfo)}</span>
+      ${manualNote}
+    </div>
+    <div class="inv-selected-actions">
+      <button type="button" class="secondary small inv-selected-btn" data-inv-selected-cancel title="Отмена" aria-label="Отмена">✕</button>
+      <button type="button" class="success-btn small inv-selected-btn" data-inv-selected-confirm title="Подтвердить" aria-label="Подтвердить">✓</button>
+    </div>
   `;
 }
 
@@ -348,8 +443,7 @@ function clearSelectedCatalog() {
   selectedCatalogKey = null;
   const search = $('inv-search');
   if (search) search.value = '';
-  const results = $('inv-search-results');
-  if (results) { results.hidden = true; results.innerHTML = ''; }
+  hideCatalogResults();
   renderSelectedPreview();
 }
 
@@ -359,8 +453,7 @@ function selectCatalogEntry(key) {
   selectedCatalogKey = key;
   const search = $('inv-search');
   if (search) search.value = '';
-  const results = $('inv-search-results');
-  if (results) { results.hidden = true; results.innerHTML = ''; }
+  hideCatalogResults();
   setInventoryError('');
   renderSelectedPreview();
 }
@@ -387,6 +480,21 @@ function addItemToInventory(m, item) {
   });
 }
 
+function addSelectedItem() {
+  setInventoryError('');
+  const m = getActiveMember();
+  if (!m) return;
+  const entry = getSelectedCatalogEntry();
+  if (!entry) {
+    setInventoryError('Выберите предмет из подсказок');
+    return;
+  }
+  addItemToInventory(m, itemFromCatalogEntry(entry, 1));
+  persist();
+  clearSelectedCatalog();
+  refreshInventoryView();
+}
+
 function renderInventoryItems() {
   const listEl = $('inv-items-list');
   if (!listEl) return;
@@ -410,10 +518,12 @@ function renderInventoryItems() {
         <span class="inv-item-cat">${escapeHtml(categoryLabel(it.category))}</span>
       </div>
       <div class="inv-item-stats">
-        <label class="inv-item-qty-label">Кол-во
-          <input type="number" class="inv-item-qty-input" min="1" step="1" value="${qty}" data-inv-qty="${escapeAttr(it.id)}">
-        </label>
-        <span class="inv-item-stat">${formatWeight(weight * qty)} фнт.</span>
+        <div class="inv-qty-control" title="Количество">
+          <button type="button" class="secondary small inv-qty-btn" data-inv-qty-dec="${escapeAttr(it.id)}" aria-label="Уменьшить количество">-</button>
+          <span class="inv-qty-value">${qty}</span>
+          <button type="button" class="secondary small inv-qty-btn" data-inv-qty-inc="${escapeAttr(it.id)}" aria-label="Увеличить количество">+</button>
+        </div>
+        <span class="inv-item-stat">${formatWeight(weight * qty)} фунт.</span>
         <span class="inv-item-stat">${formatPrice(price * qty)}</span>
       </div>
       <button type="button" class="secondary small inv-menu-btn" data-inv-menu="${escapeAttr(it.id)}" title="Действия с предметом" aria-label="Действия с предметом">☰</button>
@@ -426,102 +536,16 @@ function refreshInventoryView() {
   renderInventoryItems();
 }
 
-function renderCart() {
-  const wrap = $('inv-cart-wrap');
-  const listEl = $('inv-cart-list');
-  const totalEl = $('inv-cart-total');
-  if (!wrap || !listEl) return;
-  if (!cart.length) {
-    wrap.hidden = true;
-    listEl.innerHTML = '';
-    if (totalEl) totalEl.textContent = formatPrice(0);
-    return;
-  }
-  wrap.hidden = false;
-  let total = 0;
-  listEl.innerHTML = cart.map((item, idx) => {
-    const sum = (Number(item.price) || 0) * (Number(item.qty) || 1);
-    total += sum;
-    return `<div class="inv-cart-row">
-      <span class="inv-cart-name">${escapeHtml(item.name)}</span>
-      <span class="inv-cart-details">${item.qty} шт. × ${formatPrice(item.price)}</span>
-      <span class="inv-cart-sum">${formatPrice(sum)}</span>
-      <button type="button" class="secondary small inv-cart-remove" data-inv-cart-remove="${idx}" title="Убрать из чека" aria-label="Убрать из чека">×</button>
-    </div>`;
-  }).join('');
-  if (totalEl) totalEl.textContent = formatPrice(total);
-}
-
-function addSelectedToCart() {
-  setInventoryError('');
-  const entry = getSelectedCatalogEntry();
-  if (!entry) {
-    setInventoryError('Выберите предмет из подсказок');
-    return;
-  }
-  cart.push(itemFromCatalogEntry(entry, 1));
-  clearSelectedCatalog();
-  renderCart();
-  const wrap = $('inv-cart-wrap');
-  if (wrap && wrap.scrollIntoView) {
-    try { wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* ignore */ }
-  }
-}
-
-function addSelectedFree() {
-  setInventoryError('');
-  const m = getActiveMember();
-  if (!m) return;
-  const entry = getSelectedCatalogEntry();
-  if (!entry) {
-    setInventoryError('Выберите предмет из подсказок');
-    return;
-  }
-  addItemToInventory(m, itemFromCatalogEntry(entry, 1));
-  persist();
-  clearSelectedCatalog();
-  refreshInventoryView();
-}
-
-function confirmCart() {
-  const m = getActiveMember();
-  if (!m || !cart.length) return;
-  setInventoryError('');
-  const total = roundTenths(cart.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0));
-  cart.forEach(item => addItemToInventory(m, item));
-  if (total > 0) {
-    if (m.type === 'Игрок') {
-      const acc = ensureAccount(m.name);
-      acc.personalOut = roundTenths(acc.personalOut + total);
-    }
-    const d = state.date || {};
-    const monthName = MONTHS && MONTHS[(d.month || 1) - 1] ? MONTHS[(d.month || 1) - 1] : '';
-    const dateStr = `${d.day || 1} ${monthName}`.trim();
-    state.history.unshift({ date: dateStr, text: `${m.type === 'Игрок' ? 'Игрок' : 'НИП'} ${m.name} приобрёл предметы на ${formatPrice(total)}` });
-    if (state.history.length > 300) state.history.pop();
-  }
-  cart = [];
-  persist();
-  renderCart();
-  refreshInventoryView();
-  if (typeof window.__renderBank === 'function') window.__renderBank();
-  if (typeof window.__renderHeader === 'function') window.__renderHeader();
-}
-
-function cancelCart() {
-  cart = [];
-  setInventoryError('');
-  renderCart();
-}
-
-function updateItemQty(id, value) {
+function changeItemQty(id, delta) {
   const m = getActiveMember();
   if (!m) return;
   const inv = getInventory(m);
   const item = inv.find(it => it.id === id);
   if (!item) return;
-  const qty = parseInt(value, 10);
-  item.qty = Number.isFinite(qty) && qty >= 1 ? qty : 1;
+  const current = Math.max(1, Number(item.qty) || 1);
+  const next = current + delta;
+  if (next < 1) return;
+  item.qty = next;
   persist();
   refreshInventoryView();
 }
@@ -596,6 +620,60 @@ function saveItemConfig() {
   persist();
   refreshInventoryView();
   closeItemActionModal();
+}
+
+function openSellModal() {
+  const item = getActionItem();
+  const modal = $('modal-inv-sell');
+  if (!item || !modal) return;
+  const qty = Math.max(1, Number(item.qty) || 1);
+  const standard = round2((Number(item.price) || 0) * qty);
+  if ($('inv-sell-item-id')) $('inv-sell-item-id').value = item.id;
+  if ($('inv-sell-item-name')) $('inv-sell-item-name').textContent = `${item.name}${qty > 1 ? ` (${qty} шт.)` : ''}`;
+  const stdEl = $('inv-sell-standard');
+  if (stdEl) {
+    stdEl.textContent = standard > 0
+      ? `Стандартная цена: ${formatPrice(standard)}${qty > 1 ? ` (${qty} шт. × ${formatPrice(item.price)})` : ''}`
+      : 'Стандартная цена не указана';
+  }
+  if ($('inv-sell-price')) $('inv-sell-price').value = standard > 0 ? String(standard) : '';
+  setSellError('');
+  modal.style.display = 'flex';
+}
+
+function closeSellModal() {
+  const modal = $('modal-inv-sell');
+  if (modal) modal.style.display = 'none';
+}
+
+function confirmSell() {
+  const m = getActiveMember();
+  const item = getActionItem();
+  if (!m || !item) return;
+  const raw = parseNumber($('inv-sell-price') ? $('inv-sell-price').value : '');
+  if (raw === null || raw < 0) {
+    setSellError('Введите стоимость продажи');
+    return;
+  }
+  const sale = round2(raw);
+  m.inventory = getInventory(m).filter(it => it.id !== item.id);
+  if (sale > 0) {
+    if (m.type === 'Игрок') {
+      const acc = ensureAccount(m.name);
+      acc.personalIn = roundTenths(acc.personalIn + sale);
+    }
+    const d = state.date || {};
+    const monthName = MONTHS && MONTHS[(d.month || 1) - 1] ? MONTHS[(d.month || 1) - 1] : '';
+    const dateStr = `${d.day || 1} ${monthName}`.trim();
+    state.history.unshift({ date: dateStr, text: `${m.type === 'Игрок' ? 'Игрок' : 'НИП'} ${m.name} продал «${item.name}» за ${formatPrice(sale)}` });
+    if (state.history.length > 300) state.history.pop();
+  }
+  persist();
+  closeSellModal();
+  closeItemActionModal();
+  refreshInventoryView();
+  if (typeof window.__renderBank === 'function') window.__renderBank();
+  if (typeof window.__renderHeader === 'function') window.__renderHeader();
 }
 
 function warehouseCategoryFor(category) {
@@ -700,16 +778,13 @@ export function openInventoryForMember(memberId) {
   bindInventoryHandlers();
   if ($('inv-member-id')) $('inv-member-id').value = m.id;
   if ($('inv-character-name')) $('inv-character-name').textContent = m.name;
-  cart = [];
   selectedCatalogKey = null;
   actionItemId = null;
   if ($('inv-search')) $('inv-search').value = '';
   if ($('inv-category-filter')) $('inv-category-filter').value = 'all';
-  const results = $('inv-search-results');
-  if (results) { results.hidden = true; results.innerHTML = ''; }
+  hideCatalogResults();
   setInventoryError('');
   renderSelectedPreview();
-  renderCart();
   refreshInventoryView();
   modal.style.display = 'flex';
 }
@@ -720,18 +795,27 @@ function bindInventoryHandlers() {
 
   const search = $('inv-search');
   if (search) {
+    search.addEventListener('focus', () => {
+      renderCatalogResults({ allowEmpty: true });
+    });
+    search.addEventListener('click', () => {
+      renderCatalogResults({ allowEmpty: true });
+    });
     search.addEventListener('input', () => {
       if (selectedCatalogKey) {
         selectedCatalogKey = null;
         renderSelectedPreview();
       }
-      renderCatalogResults();
+      const filter = $('inv-category-filter');
+      renderCatalogResults({ allowEmpty: !!filter && filter.value !== 'all' });
     });
     search.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !$('inv-search-results')?.hidden) {
-        e.stopPropagation();
+      if (e.key === 'Escape') {
         const results = $('inv-search-results');
-        if (results) { results.hidden = true; results.innerHTML = ''; }
+        if (results && !results.hidden) {
+          e.stopPropagation();
+          hideCatalogResults();
+        }
       }
     });
   }
@@ -742,9 +826,16 @@ function bindInventoryHandlers() {
         selectedCatalogKey = null;
         renderSelectedPreview();
       }
-      renderCatalogResults();
+      hideCatalogResults();
     });
   }
+
+  document.addEventListener('mousedown', e => {
+    const results = $('inv-search-results');
+    if (!results || results.hidden) return;
+    if (e.target.closest && e.target.closest('.inv-search-field')) return;
+    hideCatalogResults();
+  });
 
   const results = $('inv-search-results');
   if (results) {
@@ -755,26 +846,19 @@ function bindInventoryHandlers() {
     });
   }
 
-  const buyBtn = $('btn-inv-buy');
-  if (buyBtn) buyBtn.addEventListener('click', addSelectedToCart);
-  const freeBtn = $('btn-inv-free');
-  if (freeBtn) freeBtn.addEventListener('click', addSelectedFree);
-
-  const cartList = $('inv-cart-list');
-  if (cartList) {
-    cartList.addEventListener('click', e => {
-      const btn = e.target.closest('[data-inv-cart-remove]');
-      if (!btn) return;
-      const idx = parseInt(btn.dataset.invCartRemove, 10);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= cart.length) return;
-      cart.splice(idx, 1);
-      renderCart();
+  const preview = $('inv-selected-preview');
+  if (preview) {
+    preview.addEventListener('click', e => {
+      if (e.target.closest('[data-inv-selected-cancel]')) {
+        setInventoryError('');
+        clearSelectedCatalog();
+        return;
+      }
+      if (e.target.closest('[data-inv-selected-confirm]')) {
+        addSelectedItem();
+      }
     });
   }
-  const confirmBtn = $('btn-inv-confirm-purchase');
-  if (confirmBtn) confirmBtn.addEventListener('click', confirmCart);
-  const cancelBtn = $('btn-inv-cancel-purchase');
-  if (cancelBtn) cancelBtn.addEventListener('click', cancelCart);
 
   const itemsList = $('inv-items-list');
   if (itemsList) {
@@ -784,16 +868,22 @@ function bindInventoryHandlers() {
         openItemActionModal(menuBtn.dataset.invMenu);
         return;
       }
-    });
-    itemsList.addEventListener('change', e => {
-      const input = e.target.closest('[data-inv-qty]');
-      if (!input) return;
-      updateItemQty(input.dataset.invQty, input.value);
+      const decBtn = e.target.closest('[data-inv-qty-dec]');
+      if (decBtn) {
+        changeItemQty(decBtn.dataset.invQtyDec, -1);
+        return;
+      }
+      const incBtn = e.target.closest('[data-inv-qty-inc]');
+      if (incBtn) {
+        changeItemQty(incBtn.dataset.invQtyInc, 1);
+      }
     });
   }
 
   const actionConfigBtn = $('btn-inv-action-config');
   if (actionConfigBtn) actionConfigBtn.addEventListener('click', openConfigPanel);
+  const actionSellBtn = $('btn-inv-action-sell');
+  if (actionSellBtn) actionSellBtn.addEventListener('click', openSellModal);
   const actionWarehouseBtn = $('btn-inv-action-warehouse');
   if (actionWarehouseBtn) actionWarehouseBtn.addEventListener('click', sendItemToWarehouse);
   const actionTransferBtn = $('btn-inv-action-transfer');
@@ -806,6 +896,11 @@ function bindInventoryHandlers() {
   const configBackBtn = $('btn-inv-config-back');
   if (configBackBtn) configBackBtn.addEventListener('click', backToActionButtons);
 
+  const sellConfirmBtn = $('btn-inv-sell-confirm');
+  if (sellConfirmBtn) sellConfirmBtn.addEventListener('click', confirmSell);
+  const sellCancelBtn = $('btn-inv-sell-cancel');
+  if (sellCancelBtn) sellCancelBtn.addEventListener('click', closeSellModal);
+
   const transferList = $('inv-transfer-list');
   if (transferList) {
     transferList.addEventListener('click', e => {
@@ -814,12 +909,6 @@ function bindInventoryHandlers() {
       transferItemToMember(btn.dataset.invTransferMember);
     });
   }
-
-  const cardWeight = $('cc-weight');
-  if (cardWeight) cardWeight.addEventListener('input', () => {
-    const invModal = $('modal-character-inventory');
-    if (invModal && invModal.style.display !== 'none') updateTotals();
-  });
 }
 
 export function initInventoryHandlers() {

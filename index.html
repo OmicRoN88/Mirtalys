@@ -330,10 +330,22 @@
     <input type="hidden" id="inv-member-id">
 
     <div class="inv-summary">
-      <div class="inv-summary-item">Вес экипировки: <b id="inv-total-weight">0 фнт.</b></div>
-      <div class="inv-summary-item">Общий вес: <b id="inv-total-weight-char">0 фнт.</b></div>
-      <div class="inv-summary-item">Стоимость: <b id="inv-total-cost">0 ЗМ</b></div>
-      <div class="inv-summary-hint">Вес персонажа: <span id="inv-char-weight">0</span> фнт.</div>
+      <div class="inv-summary-item">Вес экипировки: <b id="inv-total-weight">0 фунт.</b></div>
+      <div class="inv-summary-item">Стоимость экипировки: <b id="inv-total-cost">0 ЗМ</b></div>
+      <div class="inv-carry" id="inv-carry">
+        <div class="inv-carry-head">
+          <span>Переносимый вес: <b id="inv-carry-current">0</b> / <b id="inv-carry-limit1">0</b> фунт.</span>
+          <span class="inv-carry-max">Макс. подъём: <b id="inv-carry-limit2">0</b> фунт.</span>
+        </div>
+        <div class="inv-carry-bar" id="inv-carry-bar">
+          <div class="inv-carry-zone green"></div>
+          <div class="inv-carry-zone yellow"></div>
+          <div class="inv-carry-fill green" id="inv-carry-fill-green"></div>
+          <div class="inv-carry-fill yellow" id="inv-carry-fill-yellow"></div>
+        </div>
+        <div class="inv-carry-note" id="inv-carry-note"></div>
+        <div class="inv-carry-status" id="inv-carry-status"></div>
+      </div>
     </div>
 
     <div class="inv-add-panel">
@@ -352,21 +364,7 @@
         </select>
       </div>
       <div id="inv-selected-preview" class="inv-selected-preview" hidden></div>
-      <div class="actions inv-add-actions">
-        <button type="button" id="btn-inv-buy" class="warn" disabled>Купить</button>
-        <button type="button" id="btn-inv-free" class="success-btn" disabled>Бесплатно</button>
-      </div>
       <div class="error" id="inv-error"></div>
-    </div>
-
-    <div class="inv-cart-wrap" id="inv-cart-wrap" hidden>
-      <div class="section-title">Чек покупок</div>
-      <div id="inv-cart-list" class="inv-cart-list"></div>
-      <div class="inv-cart-total">Итого к оплате: <b id="inv-cart-total">0 ЗМ</b></div>
-      <div class="actions inv-cart-actions">
-        <button type="button" id="btn-inv-confirm-purchase" class="success-btn">Подтвердить расходы</button>
-        <button type="button" id="btn-inv-cancel-purchase" class="secondary">Отмена</button>
-      </div>
     </div>
 
     <div class="section-title">Инвентарь персонажа</div>
@@ -380,7 +378,8 @@
     <h2 id="inv-action-title">Действия с предметом</h2>
     <input type="hidden" id="inv-action-item-id">
     <div id="inv-action-buttons" class="inv-action-buttons">
-      <button type="button" id="btn-inv-action-config" class="secondary">Настроить</button>
+      <button type="button" id="btn-inv-action-config" class="secondary">Настроить вес/цену</button>
+      <button type="button" id="btn-inv-action-sell" class="secondary">Продать</button>
       <button type="button" id="btn-inv-action-warehouse" class="secondary">Отправить на склад</button>
       <button type="button" id="btn-inv-action-transfer" class="secondary">Передать игроку</button>
       <button type="button" id="btn-inv-action-discard" class="danger">Выкинуть</button>
@@ -388,7 +387,7 @@
     <div id="inv-action-config" class="inv-action-config" hidden>
       <div class="row">
         <div class="field">
-          <label for="inv-config-weight">Вес (фнт.)</label>
+          <label for="inv-config-weight">Вес (фунт.)</label>
           <input type="number" id="inv-config-weight" min="0" step="0.01">
         </div>
         <div class="field">
@@ -411,6 +410,25 @@
     <h2>Передать предмет</h2>
     <div id="inv-transfer-subtitle" class="hint"></div>
     <div id="inv-transfer-list" class="add-players-list" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-inv-sell" style="display:none;">
+  <div class="modal inv-small-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Продать предмет</h2>
+    <input type="hidden" id="inv-sell-item-id">
+    <div id="inv-sell-item-name" class="inv-sell-name"></div>
+    <div id="inv-sell-standard" class="inv-sell-standard"></div>
+    <div class="field" style="margin-top:10px;">
+      <label for="inv-sell-price">Стоимость продажи (ЗМ)</label>
+      <input type="number" id="inv-sell-price" min="0" step="0.01">
+    </div>
+    <div class="actions" style="margin-top:10px;">
+      <button type="button" id="btn-inv-sell-confirm" class="success-btn">Подтвердить</button>
+      <button type="button" id="btn-inv-sell-cancel" class="secondary">Отмена</button>
+    </div>
+    <div class="error" id="inv-sell-error"></div>
   </div>
 </div>
 
