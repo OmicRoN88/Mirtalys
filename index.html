@@ -261,7 +261,7 @@
       </div>
       <div class="field">
         <label for="cc-species">Вид</label>
-        <input type="text" id="cc-species">
+        <select id="cc-species"></select>
       </div>
       <div class="field">
         <label for="cc-level">Уровень</label>
@@ -276,25 +276,21 @@
         <input type="number" id="cc-ac" min="0" step="1">
       </div>
       <div class="field">
-        <label for="cc-weight">Вес (фунт.)</label>
-        <input type="number" id="cc-weight" min="0" step="1">
-      </div>
-      <div class="field">
-        <label for="cc-speed">Скорость</label>
+        <label for="cc-speed">Скорость, фт</label>
         <input type="number" id="cc-speed" min="0" step="1">
       </div>
     </div>
 
     <div class="row">
       <div class="field" style="grid-column: span 2;">
-        <label for="cc-class">Класс</label>
+        <label for="cc-class">Основной класс <span class="char-class-level" id="cc-class1-level">ур. 1</span></label>
         <div class="class-row">
           <select id="cc-class"></select>
           <button type="button" class="small class-toggle" id="cc-add-class" title="Добавить второй класс">+</button>
         </div>
       </div>
       <div class="field" id="cc-class2-wrapper" style="grid-column: span 2; display: none;">
-        <label for="cc-class2">Второй класс</label>
+        <label for="cc-class2">Второй класс <span class="char-class-level" id="cc-class2-level">ур. 1</span></label>
         <div class="class-row">
           <select id="cc-class2"></select>
           <button type="button" class="small danger class-toggle" id="cc-remove-class" title="Убрать второй класс">−</button>
@@ -315,6 +311,7 @@
         <button id="btn-save-character-card" class="success-btn">Сохранить</button>
         <button id="btn-character-progress" class="secondary">Прокачка</button>
         <button id="btn-character-inventory" class="secondary">Инвентарь</button>
+        <button id="btn-character-appearance" class="secondary">Внешность</button>
       </div>
       <button id="btn-cancel-character-card" class="secondary">Отмена</button>
     </div>
@@ -432,6 +429,69 @@
   </div>
 </div>
 
+<!-- ================= ВНЕШНОСТЬ ПЕРСОНАЖА ================= -->
+<div class="modal-overlay" id="modal-character-appearance" style="display:none;">
+  <div class="modal appearance-modal">
+    <button class="modal-close" data-close>×</button>
+    <h2>Внешность — <span id="appearance-character-name"></span></h2>
+    <input type="hidden" id="appearance-member-id">
+
+    <div class="row">
+      <div class="field">
+        <label for="app-gender">Пол</label>
+        <input type="text" id="app-gender" placeholder="Например, женский">
+      </div>
+      <div class="field">
+        <label for="app-age">Возраст</label>
+        <input type="text" id="app-age" placeholder="Например, 120 лет">
+      </div>
+      <div class="field">
+        <label for="app-height">Рост</label>
+        <input type="text" id="app-height" placeholder="Например, 180 см">
+      </div>
+      <div class="field">
+        <label for="app-weight">Вес</label>
+        <input type="text" id="app-weight" placeholder="Например, 75 кг">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="app-build">Телосложение</label>
+        <input type="text" id="app-build" placeholder="Например, стройное">
+      </div>
+      <div class="field">
+        <label for="app-eyes">Цвет глаз</label>
+        <input type="text" id="app-eyes" placeholder="Например, зелёные">
+      </div>
+      <div class="field">
+        <label for="app-hair">Цвет волос</label>
+        <input type="text" id="app-hair" placeholder="Например, тёмные">
+      </div>
+      <div class="field">
+        <label for="app-skin">Цвет кожи</label>
+        <input type="text" id="app-skin" placeholder="Например, смуглая">
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom: 10px;">
+      <label for="app-marks">Особые приметы</label>
+      <input type="text" id="app-marks" placeholder="Шрамы, татуировки, украшения...">
+    </div>
+
+    <div class="field">
+      <label for="app-other">Прочее</label>
+      <textarea id="app-other" rows="4" placeholder="Любые другие детали внешности"></textarea>
+    </div>
+
+    <div class="actions" style="margin-top: 12px;">
+      <button type="button" id="btn-save-appearance" class="success-btn">Сохранить</button>
+      <button type="button" id="btn-cancel-appearance" class="secondary">Отмена</button>
+    </div>
+    <div class="error" id="appearance-error"></div>
+  </div>
+</div>
+
 <!-- ================= ПРОКАЧКА ================= -->
 <div class="modal-overlay" id="modal-character-progress" style="display:none;">
   <div class="modal">
@@ -473,7 +533,7 @@
         <input type="number" id="personaj-weight" min="0" step="1" value="0">
       </div>
       <div class="field">
-        <label for="personaj-speed">Скорость</label>
+        <label for="personaj-speed">Скорость, фт</label>
         <input type="number" id="personaj-speed" min="0" step="1" value="30">
       </div>
     </div>

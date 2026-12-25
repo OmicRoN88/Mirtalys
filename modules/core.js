@@ -94,6 +94,13 @@ export function createDefaultWeaponProficiencies() {
   return { simple: false, martial: false, other: false };
 }
 
+export function createDefaultAppearance() {
+  return {
+    gender: '', age: '', height: '', weight: '', build: '',
+    eyes: '', hair: '', skin: '', marks: '', other: ''
+  };
+}
+
 export function getExhaustionLevel(exhaustion) {
   return Math.max(0, Math.min(6, Math.round(Number(exhaustion) || 0)));
 }
@@ -242,6 +249,16 @@ export function loadState() {
       if (!Array.isArray(m.languages)) m.languages = [];
       if (!Array.isArray(m.tools)) m.tools = [];
       if (!Array.isArray(m.learnedWeapons)) m.learnedWeapons = [];
+      if (!m.appearance || typeof m.appearance !== 'object' || Array.isArray(m.appearance)) {
+        m.appearance = createDefaultAppearance();
+      } else {
+        const defApp = createDefaultAppearance();
+        Object.keys(defApp).forEach(key => {
+          if (typeof m.appearance[key] !== 'string') {
+            m.appearance[key] = m.appearance[key] == null ? '' : String(m.appearance[key]);
+          }
+        });
+      }
       if (!Array.isArray(m.inventory)) m.inventory = [];
       m.inventory = m.inventory.filter(it => it && typeof it === 'object').map(it => {
         const qtyRaw = Number(it.qty);

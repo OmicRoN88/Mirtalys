@@ -9,7 +9,8 @@ import {
   DND_CLASSES, HOMEBREW_CLASSES, CLASS_SEPARATOR, DND_LEVELS,
   getMaxPlayerLevel,
   createDefaultAbilities, createDefaultSkills, createDefaultSavingThrows,
-  createDefaultArmorProficiencies, createDefaultWeaponProficiencies, getPassivePerception
+  createDefaultArmorProficiencies, createDefaultWeaponProficiencies,
+  createDefaultAppearance, getPassivePerception
 } from './core.js';
 
 import { showConfirm, showSaveChangesDialog } from './dialogi.js';
@@ -21,8 +22,10 @@ import {
 import { openProgressionForMember } from './progression.js';
 
 import { openInventoryForMember, initInventoryHandlers } from './inventory.js';
+import { openAppearanceForMember, initAppearanceHandlers } from './appearance.js';
 
 import { LANGUAGES } from './character-options.js';
+import { SPECIES } from './species-data.js';
 
 /* ============================================================
    ВСПОМОГАТЕЛЬНЫЕ
@@ -37,16 +40,22 @@ function getEffectiveLevel(m) {
   return m.level || 1;
 }
 
+function getSecondClassLevel(mainLevel) {
+  const lvl = Math.max(1, Math.min(20, parseInt(mainLevel, 10) || 1));
+  return Math.floor((lvl - 1) / 3) + 1;
+}
+
 function buildMemberSubtitle(m) {
   const parts = [];
   const isNPC = m.type === 'НИП';
   if (isNPC && m.rank) parts.push(`Звание: ${m.rank}`);
   if (m.species) parts.push(m.species);
+  const lvl = getEffectiveLevel(m);
   if (!isNPC && m.classes && m.classes.length) {
     const cls = m.classes.filter(c => c && c.trim());
-    if (cls.length) parts.push(cls.join('/'));
+    if (cls.length === 1) parts.push(cls[0]);
+    else if (cls.length > 1) parts.push(`${cls[0]} ${lvl} / ${cls[1]} ${getSecondClassLevel(lvl)}`);
   }
-  const lvl = getEffectiveLevel(m);
   if (lvl) parts.push(`${lvl} уровень`);
   return parts.join('. ');
 }
@@ -145,6 +154,32 @@ function fillClassSelects(prefix) {
   }
 }
 
+function fillSpeciesSelect(currentValue) {
+  const select = $('cc-species');
+  if (!select) return;
+  const current = currentValue != null ? currentValue : select.value;
+  const names = SPECIES.map(s => s.name).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ru'));
+  select.innerHTML = '<option value="">— выберите вид —</option>' + names.map(name =>
+    `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`
+  ).join('');
+  if (current && !names.includes(current)) {
+    const opt = document.createElement('option');
+    opt.value = current;
+    opt.textContent = current;
+    select.appendChild(opt);
+  }
+  select.value = current || '';
+}
+
+function updateClassLevelLabels() {
+  const mainLvl = parseInt($('cc-level') ? $('cc-level').value : '1', 10) || 1;
+  const secondLvl = getSecondClassLevel(mainLvl);
+  const l1 = $('cc-class1-level');
+  const l2 = $('cc-class2-level');
+  if (l1) l1.textContent = `ур. ${mainLvl}`;
+  if (l2) l2.textContent = `ур. ${secondLvl}`;
+}
+
 let cardInitialSnapshot = '';
 
 function getCardSnapshot() {
@@ -189,10 +224,10 @@ function openCharacterCard(id) {
   if (!modal) return;
 
   fillClassSelects('cc');
+  fillSpeciesSelect(m.species || '');
 
   $('cc-id').value = m.id;
   $('cc-name').value = m.name;
-  $('cc-species').value = m.species || '';
   $('cc-level').value = m.level || 1;
   $('cc-class').value = (m.classes && m.classes[0]) ? m.classes[0] : DND_CLASSES[0];
   const c2 = (m.classes && m.classes[1]) ? m.classes[1] : '';
@@ -204,9 +239,9 @@ function openCharacterCard(id) {
     $('cc-class2-wrapper').style.display = 'none';
     $('cc-add-class').style.display = 'inline-flex';
   }
+  updateClassLevelLabels();
   $('cc-maxhp').value = m.maxHp || 10;
   $('cc-ac').value = m.ac || 10;
-  $('cc-weight').value = m.weight || 0;
   $('cc-speed').value = m.speed !== undefined ? m.speed : 30;
   $('cc-info').value = m.info || '';
   renderCharacterSheetEditor('cc', m);
@@ -263,7 +298,6 @@ function saveCharacterCard() {
   m.tools = sheet.tools;
   m.exhaustion = sheet.exhaustion;
   m.passivePerception = sheet.passivePerception;
-  m.weight = parseInt($('cc-weight').value, 10) || 0;
   m.speed = parseInt($('cc-speed').value, 10) || 0;
   m.info = $('cc-info').value;
 
@@ -307,7 +341,8 @@ export function addNPC() {
     savingThrows: createDefaultSavingThrows(),
     armorProficiencies: createDefaultArmorProficiencies(),
     weaponProficiencies: createDefaultWeaponProficiencies(),
-    languages: [], tools: [], learnedWeapons: [], inventory: [], progress: [], restActivityCount: 0,
+    languages: [], tools: [], learnedWeapons: [], inventory: [], appearance: createDefaultAppearance(),
+    progress: [], restActivityCount: 0,
     exhaustion: 0,
     passivePerception: getPassivePerception(abilities, skills, level),
     weight: 0, speed: 30
@@ -383,6 +418,7 @@ function initMembersLanguageCheck() {
 export function initSostavHandlers() {
   initMembersLanguageCheck();
   initInventoryHandlers();
+  initAppearanceHandlers();
   const btn = $('btn-add-npc');
   if (btn) btn.addEventListener('click', addNPC);
 
@@ -398,6 +434,11 @@ export function initSostavHandlers() {
     const memberId = $('cc-id') ? $('cc-id').value : '';
     if (memberId) openInventoryForMember(memberId);
   });
+  const btnAppearance = $('btn-character-appearance');
+  if (btnAppearance) btnAppearance.addEventListener('click', () => {
+    const memberId = $('cc-id') ? $('cc-id').value : '';
+    if (memberId) openAppearanceForMember(memberId);
+  });
   const btnCancel = $('btn-cancel-character-card');
   if (btnCancel) btnCancel.addEventListener('click', requestCloseCharacterCard);
 
@@ -406,12 +447,16 @@ export function initSostavHandlers() {
   if (ccAdd) ccAdd.addEventListener('click', () => {
     $('cc-class2-wrapper').style.display = 'flex';
     $('cc-add-class').style.display = 'none';
+    updateClassLevelLabels();
   });
   const ccRemove = $('cc-remove-class');
   if (ccRemove) ccRemove.addEventListener('click', () => {
     $('cc-class2-wrapper').style.display = 'none';
     $('cc-add-class').style.display = 'inline-flex';
+    updateClassLevelLabels();
   });
+  const ccLevel = $('cc-level');
+  if (ccLevel) ccLevel.addEventListener('change', updateClassLevelLabels);
 }
 
 /* ============================================================

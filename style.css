@@ -2219,13 +2219,31 @@ button.pink-btn:hover { background: #d66ab0; }
 }
 
 .char-main-row {
-  grid-template-columns: 1.5fr 1.2fr 0.8fr 0.85fr 0.9fr 0.8fr 0.85fr;
-  gap: 8px;
+  grid-template-columns: minmax(120px, 1.5fr) minmax(120px, 1.2fr) 68px 86px 88px 92px;
+  gap: 6px;
   align-items: end;
 }
+.char-main-row .field { min-width: 0; }
 .char-main-row .field label { font-size: 0.68rem; letter-spacing: 0.2px; }
 .char-main-row input { padding: 7px 8px; font-size: 0.88rem; }
 .char-main-row select { padding: 7px 30px 7px 8px; font-size: 0.88rem; }
+#cc-level,
+#cc-maxhp,
+#cc-ac {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 0.84rem;
+}
+#cc-level { padding-right: 22px; }
+.char-class-level {
+  margin-left: 6px;
+  color: var(--gold);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.appearance-modal { max-width: 640px; }
 
 .char-sheet-top {
   display: flex;

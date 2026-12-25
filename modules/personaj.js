@@ -5,7 +5,8 @@
 import {
   $, state, persist,
   ensureAccount,
-  DND_CLASSES, HOMEBREW_CLASSES, CLASS_SEPARATOR, DND_LEVELS
+  DND_CLASSES, HOMEBREW_CLASSES, CLASS_SEPARATOR, DND_LEVELS,
+  createDefaultAppearance
 } from './core.js';
 
 import { renderMembers } from './sostav.js';
@@ -128,6 +129,7 @@ function createPersonaj() {
     tools: sheet.tools,
     learnedWeapons: [],
     inventory: [],
+    appearance: createDefaultAppearance(),
     progress: [],
     restActivityCount: 0,
     exhaustion: sheet.exhaustion,
