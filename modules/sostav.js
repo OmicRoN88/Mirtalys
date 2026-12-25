@@ -96,8 +96,8 @@ export function renderMembers() {
           ${subtitle ? `<div class="mc-titles"><span>${escapeHtml(subtitle)}</span></div>` : ''}
         </div>
         <div class="member-row-actions">
+          ${m.type === 'Игрок' ? `<button class="small secondary" data-open-inventory="${m.id}">Инвентарь</button>` : ''}
           <button class="small success-btn" data-open-card="${m.id}">Карточка</button>
-          <button class="small secondary" data-open-inventory="${m.id}">Инвентарь</button>
           <button class="danger small" data-fire="${m.id}">Уволить</button>
         </div>
       </div>
@@ -227,6 +227,7 @@ function openCharacterCard(id) {
 
   const modal = $('modal-character-card');
   if (!modal) return;
+  modal.classList.toggle('npc-card', m.type === 'НИП');
 
   fillClassSelects('cc');
   fillSpeciesSelect(m.species || '');
@@ -280,6 +281,17 @@ function saveCharacterCard() {
       }
     }
     m.name = newName;
+  }
+
+  if (m.type === 'НИП') {
+    m.species = $('cc-species').value.trim();
+    m.info = $('cc-info').value;
+    m.level = getMaxPlayerLevel();
+    persist();
+    cardInitialSnapshot = getCardSnapshot();
+    renderMembers();
+    if (typeof window.__renderHeader === 'function') window.__renderHeader();
+    return;
   }
 
   m.species = $('cc-species').value.trim();

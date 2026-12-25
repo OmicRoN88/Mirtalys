@@ -44,6 +44,7 @@ let selectedCatalogKey = null;
 let actionItemId = null;
 let packModalKey = null;
 let packSelection = new Set();
+let activeInventoryTab = 'equipment';
 let inventoryBound = false;
 
 function round2(n) {
@@ -337,9 +338,16 @@ function updateCarry(m, weight) {
   const curEl = $('inv-carry-current');
   const lim1El = $('inv-carry-limit1');
   const lim2El = $('inv-carry-limit2');
+  const remainingEl = $('inv-carry-remaining');
   if (curEl) curEl.textContent = formatWeight(weight);
   if (lim1El) lim1El.textContent = formatWeight(limit1);
   if (lim2El) lim2El.textContent = formatWeight(limit2);
+  if (remainingEl) {
+    const remaining = weight < limit1
+      ? Math.max(0, limit1 - weight)
+      : Math.max(0, limit2 - weight);
+    remainingEl.textContent = formatWeight(remaining);
+  }
 
   const greenFill = $('inv-carry-fill-green');
   const yellowFill = $('inv-carry-fill-yellow');
@@ -382,9 +390,7 @@ function updateTotals() {
   const m = getActiveMember();
   if (!m) return;
   const totals = computeTotals(m);
-  const equipEl = $('inv-total-weight');
   const costEl = $('inv-total-cost');
-  if (equipEl) equipEl.textContent = `${formatWeight(totals.equipWeight)} фунт.`;
   if (costEl) costEl.textContent = formatPrice(totals.totalCost);
   updateCarry(m, totals.equipWeight);
 }
@@ -451,9 +457,13 @@ function renderCatalogResults(options = {}) {
     });
   }
 
+  const customOffer = rawQuery
+    ? `<button type="button" class="inv-catalog-custom" data-inv-add-custom="${escapeAttr(rawQuery)}">Добавить «${escapeHtml(rawQuery)}» как свой предмет</button>`
+    : '';
+
   if (!matches.length) {
     resultsEl.hidden = false;
-    resultsEl.innerHTML = '<div class="inv-catalog-hint">Ничего не найдено</div>';
+    resultsEl.innerHTML = `<div class="inv-catalog-hint">Ничего не найдено</div>${customOffer}`;
     return;
   }
 
@@ -534,7 +544,7 @@ function renderCatalogResults(options = {}) {
   }).join('');
 
   resultsEl.hidden = false;
-  resultsEl.innerHTML = groupsHtml;
+  resultsEl.innerHTML = `${groupsHtml}${customOffer}`;
 }
 
 function getSelectedCatalogEntry() {
@@ -623,9 +633,65 @@ function addSelectedItem() {
     return;
   }
   addItemToInventory(m, itemFromCatalogEntry(entry, 1));
+  activeInventoryTab = entry.category === 'other' ? 'other' : 'equipment';
   persist();
   clearSelectedCatalog();
+  renderInventoryTabs();
   refreshInventoryView();
+}
+
+function addCustomItem(name) {
+  const m = getActiveMember();
+  if (!m) return;
+  const itemName = String(name || '').trim();
+  if (!itemName) {
+    setInventoryError('Введите название предмета');
+    return;
+  }
+  addItemToInventory(m, {
+    name: itemName,
+    category: 'other',
+    qty: 1,
+    weight: 0,
+    price: 0
+  });
+  activeInventoryTab = 'other';
+  persist();
+  const search = $('inv-search');
+  if (search) search.value = '';
+  hideCatalogResults();
+  setInventoryError('');
+  renderInventoryTabs();
+  refreshInventoryView();
+}
+
+function renderInventoryTabs() {
+  const tabs = $('inv-tabs');
+  if (!tabs) return;
+  tabs.querySelectorAll('[data-inv-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.invTab === activeInventoryTab);
+  });
+}
+
+function renderInventoryRow(it) {
+  const qty = Number(it.qty) || 1;
+  const weight = Number(it.weight) || 0;
+  const price = Number(it.price) || 0;
+  return `<div class="inv-item-row">
+    <div class="inv-item-main">
+      <span class="inv-item-name">${escapeHtml(it.name)}</span>
+    </div>
+    <div class="inv-item-stats">
+      <div class="inv-qty-control" title="Количество">
+        <button type="button" class="secondary small inv-qty-btn" data-inv-qty-dec="${escapeAttr(it.id)}" aria-label="Уменьшить количество">-</button>
+        <span class="inv-qty-value">${qty}</span>
+        <button type="button" class="secondary small inv-qty-btn" data-inv-qty-inc="${escapeAttr(it.id)}" aria-label="Увеличить количество">+</button>
+      </div>
+      <span class="inv-item-stat">${formatWeight(weight * qty)} фунт.</span>
+      <span class="inv-item-stat">${formatPrice(price * qty)}</span>
+    </div>
+    <button type="button" class="secondary small inv-menu-btn" data-inv-menu="${escapeAttr(it.id)}" title="Действия с предметом" aria-label="Действия с предметом">☰</button>
+  </div>`;
 }
 
 function renderInventoryItems() {
@@ -637,31 +703,39 @@ function renderInventoryItems() {
     return;
   }
   const inv = getInventory(m);
-  if (!inv.length) {
+  if (activeInventoryTab === 'other') {
+    const others = inv.filter(it => it.category === 'other');
+    if (!others.length) {
+      listEl.innerHTML = '<div class="empty">Других предметов нет</div>';
+      return;
+    }
+    listEl.innerHTML = `<div class="inv-items-group">
+      <div class="inv-items-group-title">Другое</div>
+      ${others.map(renderInventoryRow).join('')}
+    </div>`;
+    return;
+  }
+
+  const general = inv.filter(it => it.category !== 'other');
+  if (!general.length) {
     listEl.innerHTML = '<div class="empty">Инвентарь пуст</div>';
     return;
   }
-  listEl.innerHTML = inv.map(it => {
-    const qty = Number(it.qty) || 1;
-    const weight = Number(it.weight) || 0;
-    const price = Number(it.price) || 0;
-    return `<div class="inv-item-row">
-      <div class="inv-item-main">
-        <span class="inv-item-name">${escapeHtml(it.name)}</span>
-        <span class="inv-item-cat">${escapeHtml(categoryLabel(it.category))}</span>
-      </div>
-      <div class="inv-item-stats">
-        <div class="inv-qty-control" title="Количество">
-          <button type="button" class="secondary small inv-qty-btn" data-inv-qty-dec="${escapeAttr(it.id)}" aria-label="Уменьшить количество">-</button>
-          <span class="inv-qty-value">${qty}</span>
-          <button type="button" class="secondary small inv-qty-btn" data-inv-qty-inc="${escapeAttr(it.id)}" aria-label="Увеличить количество">+</button>
-        </div>
-        <span class="inv-item-stat">${formatWeight(weight * qty)} фунт.</span>
-        <span class="inv-item-stat">${formatPrice(price * qty)}</span>
-      </div>
-      <button type="button" class="secondary small inv-menu-btn" data-inv-menu="${escapeAttr(it.id)}" title="Действия с предметом" aria-label="Действия с предметом">☰</button>
-    </div>`;
-  }).join('');
+  const groups = new Map();
+  general.forEach(it => {
+    const cat = normalizeCategory(it.category);
+    if (!groups.has(cat)) groups.set(cat, []);
+    groups.get(cat).push(it);
+  });
+  const ordered = Array.from(groups.keys()).sort((a, b) => {
+    const ia = CATEGORY_ORDER.indexOf(a);
+    const ib = CATEGORY_ORDER.indexOf(b);
+    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+  });
+  listEl.innerHTML = ordered.map(cat => `<div class="inv-items-group">
+    <div class="inv-items-group-title">${escapeHtml(categoryLabel(cat))}</div>
+    ${groups.get(cat).map(renderInventoryRow).join('')}
+  </div>`).join('');
 }
 
 function refreshInventoryView() {
@@ -807,7 +881,7 @@ function openPackModal(key) {
   const modal = $('modal-inv-pack');
   if (!entry || !modal) return;
   packModalKey = key;
-  packSelection = new Set(entry.contents.map((_, idx) => idx));
+  packSelection = new Set();
   if ($('inv-pack-key')) $('inv-pack-key').value = key;
   if ($('inv-pack-title')) $('inv-pack-title').textContent = entry.name;
   const errEl = $('inv-pack-error');
@@ -843,8 +917,10 @@ function confirmPack() {
       price: c.price != null ? c.price : 0
     });
   });
+  activeInventoryTab = 'equipment';
   persist();
   closePackModal();
+  renderInventoryTabs();
   refreshInventoryView();
 }
 
@@ -952,11 +1028,13 @@ export function openInventoryForMember(memberId) {
   if ($('inv-character-name')) $('inv-character-name').textContent = m.name;
   selectedCatalogKey = null;
   actionItemId = null;
+  activeInventoryTab = 'equipment';
   if ($('inv-search')) $('inv-search').value = '';
   if ($('inv-category-filter')) $('inv-category-filter').value = 'all';
   hideCatalogResults();
   setInventoryError('');
   renderSelectedPreview();
+  renderInventoryTabs();
   refreshInventoryView();
   modal.style.display = 'flex';
 }
@@ -1012,6 +1090,12 @@ function bindInventoryHandlers() {
   const results = $('inv-search-results');
   if (results) {
     results.addEventListener('click', e => {
+      const customBtn = e.target.closest('[data-inv-add-custom]');
+      if (customBtn) {
+        e.stopPropagation();
+        addCustomItem(customBtn.dataset.invAddCustom);
+        return;
+      }
       const optionsBtn = e.target.closest('[data-inv-pack-options]');
       if (optionsBtn) {
         e.stopPropagation();
@@ -1021,6 +1105,17 @@ function bindInventoryHandlers() {
       const btn = e.target.closest('[data-inv-catalog]');
       if (!btn) return;
       selectCatalogEntry(btn.dataset.invCatalog);
+    });
+  }
+
+  const invTabs = $('inv-tabs');
+  if (invTabs) {
+    invTabs.addEventListener('click', e => {
+      const tabBtn = e.target.closest('[data-inv-tab]');
+      if (!tabBtn) return;
+      activeInventoryTab = tabBtn.dataset.invTab === 'other' ? 'other' : 'equipment';
+      renderInventoryTabs();
+      renderInventoryItems();
     });
   }
 

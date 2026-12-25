@@ -2080,6 +2080,24 @@ button.pink-btn:hover { background: #d66ab0; }
   font-style: italic;
   color: var(--text-dim);
 }
+.inv-catalog-custom {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  color: var(--accent);
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.inv-catalog-custom:hover {
+  background: var(--panel);
+  border-color: var(--gold);
+  color: var(--gold);
+  transform: none;
+}
 .inv-add-actions,
 .inv-cart-actions { margin-top: 4px; }
 .inv-cart-wrap {
@@ -2131,12 +2149,69 @@ button.pink-btn:hover { background: #d66ab0; }
   font-size: 0.95rem;
 }
 .inv-cart-total b { color: var(--gold); font-size: 1.05rem; }
+.inv-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.inv-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: var(--text-dim);
+  padding: 8px 12px;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.inv-tab:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--border);
+  transform: none;
+}
+.inv-tab.active {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--gold);
+  font-weight: 700;
+}
 .inv-items-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 300px;
+  gap: 0;
+  max-height: 320px;
   overflow-y: auto;
+}
+.inv-items-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.inv-items-group:first-child {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
+}
+.inv-items-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--gold);
+}
+.inv-items-group-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
 }
 .inv-item-row {
   display: flex;
@@ -2306,6 +2381,10 @@ button.pink-btn:hover { background: #d66ab0; }
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
+}
+#modal-character-card.npc-card .cc-npc-hide { display: none !important; }
+#modal-character-card.npc-card .char-main-row {
+  grid-template-columns: minmax(150px, 1.5fr) minmax(150px, 1.2fr);
 }
 .appearance-modal { max-width: 640px; }
 

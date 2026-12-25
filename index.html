@@ -263,25 +263,25 @@
         <label for="cc-species">Вид</label>
         <select id="cc-species"></select>
       </div>
-      <div class="field">
+      <div class="field cc-npc-hide">
         <label for="cc-level">Уровень</label>
         <select id="cc-level"></select>
       </div>
-      <div class="field">
+      <div class="field cc-npc-hide">
         <label for="cc-maxhp">Макс. HP</label>
         <input type="number" id="cc-maxhp" min="1" step="1">
       </div>
-      <div class="field">
+      <div class="field cc-npc-hide">
         <label for="cc-ac">КД без щита</label>
         <input type="number" id="cc-ac" min="0" step="1">
       </div>
-      <div class="field">
+      <div class="field cc-npc-hide">
         <label for="cc-speed">Скорость, фт</label>
         <input type="number" id="cc-speed" min="0" step="1">
       </div>
     </div>
 
-    <div class="row">
+    <div class="row cc-npc-hide">
       <div class="field" style="grid-column: span 2;">
         <label for="cc-class">Основной класс <span class="char-class-level" id="cc-class1-level">ур. 1</span></label>
         <div class="class-row">
@@ -298,8 +298,8 @@
       </div>
     </div>
 
-    <div class="section-title">Характеристики и навыки</div>
-    <div id="cc-sheet"></div>
+    <div class="section-title cc-npc-hide">Характеристики и навыки</div>
+    <div id="cc-sheet" class="cc-npc-hide"></div>
 
     <div class="field">
       <label for="cc-info">Краткая информация</label>
@@ -309,8 +309,8 @@
     <div class="actions char-card-actions">
       <div class="char-card-actions-left">
         <button id="btn-save-character-card" class="success-btn">Сохранить</button>
-        <button id="btn-character-progress" class="secondary">Прокачка</button>
-        <button id="btn-character-appearance" class="secondary">Внешность</button>
+        <button id="btn-character-progress" class="secondary cc-npc-hide">Прокачка</button>
+        <button id="btn-character-appearance" class="secondary cc-npc-hide">Внешность</button>
       </div>
       <button id="btn-cancel-character-card" class="secondary">Отмена</button>
     </div>
@@ -326,11 +326,10 @@
     <input type="hidden" id="inv-member-id">
 
     <div class="inv-summary">
-      <div class="inv-summary-item">Вес экипировки: <b id="inv-total-weight">0 фунт.</b></div>
       <div class="inv-summary-item">Стоимость экипировки: <b id="inv-total-cost">0 ЗМ</b></div>
       <div class="inv-carry" id="inv-carry">
         <div class="inv-carry-head">
-          <span>Переносимый вес: <b id="inv-carry-current">0</b> / <b id="inv-carry-limit1">0</b> фунт.</span>
+          <span>Переносимый вес: <b id="inv-carry-current">0</b> / <b id="inv-carry-limit1">0</b> фунт. Лимит до ограничения: <b id="inv-carry-remaining">0</b> фунт.</span>
           <span class="inv-carry-max">Макс. подъём: <b id="inv-carry-limit2">0</b> фунт.</span>
         </div>
         <div class="inv-carry-bar" id="inv-carry-bar">
@@ -369,6 +368,10 @@
     </div>
 
     <div class="section-title">Инвентарь персонажа</div>
+    <div class="inv-tabs" id="inv-tabs">
+      <button type="button" class="inv-tab active" data-inv-tab="equipment">Общая экипировка</button>
+      <button type="button" class="inv-tab" data-inv-tab="other">Другое</button>
+    </div>
     <div id="inv-items-list" class="inv-items-list"></div>
   </div>
 </div>
