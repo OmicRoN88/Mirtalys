@@ -45,6 +45,7 @@ let actionItemId = null;
 let packModalKey = null;
 let packSelection = new Set();
 let activeInventoryTab = 'equipment';
+let collapsedInvGroups = new Set();
 let inventoryBound = false;
 
 function round2(n) {
@@ -694,6 +695,19 @@ function renderInventoryRow(it) {
   </div>`;
 }
 
+function renderInventoryGroup(groupKey, title, items) {
+  const collapsed = collapsedInvGroups.has(groupKey);
+  return `<div class="inv-items-group${collapsed ? ' collapsed' : ''}" data-inv-group="${escapeAttr(groupKey)}">
+    <button type="button" class="inv-items-group-title" data-inv-group-toggle="${escapeAttr(groupKey)}" aria-expanded="${collapsed ? 'false' : 'true'}">
+      <span class="inv-group-arrow">${collapsed ? '▸' : '▾'}</span>
+      <span>${escapeHtml(title)}</span>
+    </button>
+    <div class="inv-items-group-body">
+      ${items.map(renderInventoryRow).join('')}
+    </div>
+  </div>`;
+}
+
 function renderInventoryItems() {
   const listEl = $('inv-items-list');
   if (!listEl) return;
@@ -709,10 +723,7 @@ function renderInventoryItems() {
       listEl.innerHTML = '<div class="empty">Других предметов нет</div>';
       return;
     }
-    listEl.innerHTML = `<div class="inv-items-group">
-      <div class="inv-items-group-title">Другое</div>
-      ${others.map(renderInventoryRow).join('')}
-    </div>`;
+    listEl.innerHTML = renderInventoryGroup('other', 'Другое', others);
     return;
   }
 
@@ -732,10 +743,7 @@ function renderInventoryItems() {
     const ib = CATEGORY_ORDER.indexOf(b);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
-  listEl.innerHTML = ordered.map(cat => `<div class="inv-items-group">
-    <div class="inv-items-group-title">${escapeHtml(categoryLabel(cat))}</div>
-    ${groups.get(cat).map(renderInventoryRow).join('')}
-  </div>`).join('');
+  listEl.innerHTML = ordered.map(cat => renderInventoryGroup(cat, categoryLabel(cat), groups.get(cat))).join('');
 }
 
 function refreshInventoryView() {
@@ -963,8 +971,19 @@ function openTransferModal() {
   const modal = $('modal-inv-transfer');
   const list = $('inv-transfer-list');
   const subtitle = $('inv-transfer-subtitle');
+  const qtyInput = $('inv-transfer-qty');
+  const remainingEl = $('inv-transfer-remaining');
+  const errEl = $('inv-transfer-error');
   if (!m || !item || !modal || !list) return;
-  if (subtitle) subtitle.textContent = `Предмет: «${item.name}». Выберите персонажа:`;
+  const qty = Math.max(1, Number(item.qty) || 1);
+  if (subtitle) subtitle.textContent = `Предмет: «${item.name}» (всего ${qty} шт.). Выберите персонажа:`;
+  if (qtyInput) {
+    qtyInput.min = '1';
+    qtyInput.max = String(qty);
+    qtyInput.value = '1';
+  }
+  if (remainingEl) remainingEl.textContent = `Осталось у предмета: ${qty} шт.`;
+  if (errEl) errEl.textContent = '';
   const others = state.members.filter(x => x && !x.fired && x.id !== m.id);
   if (!others.length) {
     list.innerHTML = '<div class="empty">Нет других членов состава</div>';
@@ -991,22 +1010,61 @@ async function transferItemToMember(targetId) {
   if (!m || !item) return;
   const target = getMember(targetId);
   if (!target || target.id === m.id) return;
-  const ok = await showConfirm(`Передать «${item.name}» персонажу «${target.name}»?`, 'Да', 'Нет');
+  const errEl = $('inv-transfer-error');
+  if (errEl) errEl.textContent = '';
+  const maxQty = Math.max(1, Number(item.qty) || 1);
+  const qtyInput = $('inv-transfer-qty');
+  const qty = qtyInput ? parseInt(qtyInput.value, 10) : 1;
+  if (!Number.isFinite(qty) || qty < 1) {
+    if (errEl) errEl.textContent = 'Введите количество от 1';
+    return;
+  }
+  if (qty > maxQty) {
+    if (errEl) errEl.textContent = `У предмета только ${maxQty} шт.`;
+    return;
+  }
+  const ok = await showConfirm(`Передать «${item.name}» (${qty} шт.) персонажу «${target.name}»?`, 'Да', 'Нет');
   if (!ok) return;
-  m.inventory = getInventory(m).filter(it => it.id !== item.id);
+  const remaining = maxQty - qty;
+  if (remaining <= 0) {
+    m.inventory = getInventory(m).filter(it => it.id !== item.id);
+  } else {
+    item.qty = remaining;
+  }
   const targetInv = getInventory(target);
-  targetInv.push({
-    id: makeItemId(),
-    name: item.name,
-    category: normalizeCategory(item.category),
-    qty: Math.max(1, parseInt(item.qty, 10) || 1),
-    weight: Number(item.weight) || 0,
-    price: Number(item.price) || 0
-  });
+  const existing = targetInv.find(t =>
+    t && t.name === item.name &&
+    normalizeCategory(t.category) === normalizeCategory(item.category) &&
+    Number(t.weight) === Number(item.weight) &&
+    Number(t.price) === Number(item.price)
+  );
+  if (existing) {
+    existing.qty = (Number(existing.qty) || 1) + qty;
+  } else {
+    targetInv.push({
+      id: makeItemId(),
+      name: item.name,
+      category: normalizeCategory(item.category),
+      qty,
+      weight: Number(item.weight) || 0,
+      price: Number(item.price) || 0
+    });
+  }
   persist();
-  closeTransferModal();
-  closeItemActionModal();
   refreshInventoryView();
+  if (remaining <= 0) {
+    closeTransferModal();
+    closeItemActionModal();
+  } else {
+    if (qtyInput) {
+      qtyInput.max = String(remaining);
+      qtyInput.value = '1';
+    }
+    const subtitle = $('inv-transfer-subtitle');
+    if (subtitle) subtitle.textContent = `Предмет: «${item.name}» (осталось ${remaining} шт.). Выберите персонажа:`;
+    const remainingEl = $('inv-transfer-remaining');
+    if (remainingEl) remainingEl.textContent = `Осталось у предмета: ${remaining} шт.`;
+  }
 }
 
 function discardActionItem() {
@@ -1029,6 +1087,7 @@ export function openInventoryForMember(memberId) {
   selectedCatalogKey = null;
   actionItemId = null;
   activeInventoryTab = 'equipment';
+  collapsedInvGroups = new Set();
   if ($('inv-search')) $('inv-search').value = '';
   if ($('inv-category-filter')) $('inv-category-filter').value = 'all';
   hideCatalogResults();
@@ -1136,6 +1195,14 @@ function bindInventoryHandlers() {
   const itemsList = $('inv-items-list');
   if (itemsList) {
     itemsList.addEventListener('click', e => {
+      const groupToggle = e.target.closest('[data-inv-group-toggle]');
+      if (groupToggle) {
+        const key = groupToggle.dataset.invGroupToggle;
+        if (collapsedInvGroups.has(key)) collapsedInvGroups.delete(key);
+        else collapsedInvGroups.add(key);
+        renderInventoryItems();
+        return;
+      }
       const menuBtn = e.target.closest('[data-inv-menu]');
       if (menuBtn) {
         openItemActionModal(menuBtn.dataset.invMenu);

@@ -144,9 +144,14 @@ function addHistory(text) {
 function getLogEntry(id) {
   ensureLogs();
   if (!state.encounter.logs[id]) {
-    state.encounter.logs[id] = { damage: 0, heal: 0, kills: 0 };
+    state.encounter.logs[id] = { damage: 0, taken: 0, heal: 0, kills: 0 };
   }
-  return state.encounter.logs[id];
+  const entry = state.encounter.logs[id];
+  if (typeof entry.damage !== 'number') entry.damage = 0;
+  if (typeof entry.taken !== 'number') entry.taken = 0;
+  if (typeof entry.heal !== 'number') entry.heal = 0;
+  if (typeof entry.kills !== 'number') entry.kills = 0;
+  return entry;
 }
 
 function ensureDeathSaves(c) {
@@ -450,6 +455,7 @@ function applyDamage(target, val, sourceLog) {
 
   if (isIncapacitated(target)) target.concentration = false;
   if (sourceLog) sourceLog.damage += val;
+  if (val > 0) getLogEntry(target.id).taken += val;
 
   if (target.concentration && val > 0) {
     const dc = Math.max(10, Math.floor(val / 2));
@@ -1163,7 +1169,58 @@ export function confirmAddNpc() {
    АОЕ УРОН
    ============================================================ */
 
-let aoeSelectedIds = [];
+let aoeSourceId = null;
+let aoeTargetIds = [];
+let aoeTargetFlags = {};
+
+function resetAoEState() {
+  aoeSourceId = null;
+  aoeTargetIds = [];
+  aoeTargetFlags = {};
+}
+
+function getAoeRoundFn(source) {
+  return source && source.isEnemy ? Math.floor : Math.ceil;
+}
+
+function calcAoeFinalDamage(baseVal, flags, source) {
+  let val = baseVal;
+  const roundFn = getAoeRoundFn(source);
+  if (flags && flags.resist) val = roundFn(val / 2);
+  if (flags && flags.saveSuccess) val = roundFn(val / 2);
+  return Math.max(0, val);
+}
+
+function renderAoETargetOptions() {
+  const container = $('aoe-target-options');
+  if (!container) return;
+  const enc = state.encounter;
+  if (!aoeSourceId) {
+    container.innerHTML = '<div class="hint">Сначала выберите источник (белая плитка).</div>';
+    return;
+  }
+  if (!aoeTargetIds.length) {
+    container.innerHTML = '<div class="hint">Выберите цели (розовые плитки). Можно выбрать и самого источника, нажав на него ещё раз.</div>';
+    return;
+  }
+  const source = enc.combatants.find(c => c.id === aoeSourceId);
+  const input = $('aoe-damage-value');
+  const baseVal = input ? parseInt(input.value, 10) : NaN;
+  const hasVal = Number.isFinite(baseVal) && baseVal > 0;
+  container.innerHTML = aoeTargetIds.map(id => {
+    const c = enc.combatants.find(x => x.id === id);
+    if (!c) return '';
+    const flags = aoeTargetFlags[id] || { saveSuccess: false, resist: false };
+    const finalVal = hasVal ? calcAoeFinalDamage(baseVal, flags, source) : null;
+    const sourceMark = id === aoeSourceId ? ' <span class="hint">(источник)</span>' : '';
+    return `<div class="aoe-target-option">
+      <span class="aoe-target-option-name">${escapeHtml(c.name)}${sourceMark}</span>
+      <label class="aoe-check"><input type="checkbox" data-aoe-save="${escapeAttr(id)}" ${flags.saveSuccess ? 'checked' : ''}> Успех спасброска</label>
+      <label class="aoe-check"><input type="checkbox" data-aoe-resist="${escapeAttr(id)}" ${flags.resist ? 'checked' : ''}> Сопротивление</label>
+      <span class="aoe-target-result">${finalVal !== null ? `Получит: ${finalVal}` : ''}</span>
+    </div>`;
+  }).join('');
+}
 
 function renderAoETargets() {
   const grid = $('aoe-targets-grid');
@@ -1171,24 +1228,29 @@ function renderAoETargets() {
   const sorted = sortCombatants(state.encounter.combatants);
   if (!sorted.length) {
     grid.innerHTML = '<div class="empty">Нет участников боя</div>';
+    renderAoETargetOptions();
     return;
   }
   grid.innerHTML = sorted.map(c => {
-    const selectedIdx = aoeSelectedIds.indexOf(c.id);
-    const selected = selectedIdx !== -1;
-    const selClass = selectedIdx === 0 ? ' selected-source' : (selectedIdx > 0 ? ' selected-target' : '');
+    const isSource = c.id === aoeSourceId;
+    const isTarget = aoeTargetIds.includes(c.id);
+    let selClass = '';
+    if (isSource) selClass += ' selected-source';
+    if (isTarget) selClass += ' selected-target';
+    const selected = isSource || isTarget;
     const team = c.isEnemy ? 'enemy' : (isNpc(c) ? 'npc' : 'player');
     return `<button type="button" class="aoe-tile ${team}${selClass}" data-aoe-target="${escapeAttr(c.id)}" aria-pressed="${selected ? 'true' : 'false'}">
       <span class="aoe-tile-name">${escapeHtml(c.name)}</span>
       <span class="aoe-tile-hp">HP ${c.hp}/${c.maxHp}</span>
     </button>`;
   }).join('');
+  renderAoETargetOptions();
 }
 
 export function openAoEDamageModal() {
   const modal = $('modal-aoe-damage');
   if (!modal) return;
-  aoeSelectedIds = [];
+  resetAoEState();
   const input = $('aoe-damage-value');
   if (input) input.value = '';
   const errEl = $('aoe-error');
@@ -1198,7 +1260,7 @@ export function openAoEDamageModal() {
 }
 
 function cancelAoEDamage() {
-  aoeSelectedIds = [];
+  resetAoEState();
   const input = $('aoe-damage-value');
   if (input) input.value = '';
   const errEl = $('aoe-error');
@@ -1215,14 +1277,13 @@ function confirmAoEDamage() {
     if (errEl) errEl.textContent = 'Введите значение больше 0';
     return;
   }
-  if (aoeSelectedIds.length < 2) {
+  if (!aoeSourceId || !aoeTargetIds.length) {
     if (errEl) errEl.textContent = 'Выберите источник и хотя бы одну цель';
     return;
   }
   const enc = state.encounter;
-  const source = enc.combatants.find(c => c.id === aoeSelectedIds[0]);
-  const targets = aoeSelectedIds
-    .slice(1)
+  const source = enc.combatants.find(c => c.id === aoeSourceId);
+  const targets = aoeTargetIds
     .map(id => enc.combatants.find(c => c.id === id))
     .filter(Boolean);
   if (!source || !targets.length) {
@@ -1230,12 +1291,20 @@ function confirmAoEDamage() {
     return;
   }
   const sourceLog = getLogEntry(source.id);
-  targets.forEach(t => applyDamage(t, val, sourceLog));
-  const names = targets.map(t => t.name).join(', ');
-  addHistory(`${source.name} наносит ${val} урона (АОЕ): ${names}`);
+  const resultParts = [];
+  targets.forEach(t => {
+    const flags = aoeTargetFlags[t.id] || {};
+    const finalVal = calcAoeFinalDamage(val, flags, source);
+    applyDamage(t, finalVal, sourceLog);
+    const marks = [];
+    if (flags.saveSuccess) marks.push('спасбросок');
+    if (flags.resist) marks.push('сопротивление');
+    resultParts.push(`${t.name} — ${finalVal}${marks.length ? ` (${marks.join(', ')})` : ''}`);
+  });
+  addHistory(`${source.name} наносит ${val} урона (АОЕ): ${resultParts.join(', ')}`);
   persist();
   $('modal-aoe-damage').style.display = 'none';
-  aoeSelectedIds = [];
+  resetAoEState();
   renderEncounter();
 }
 
@@ -1265,14 +1334,24 @@ function openLogsModal() {
   const enemies = sorted.filter(c => c.isEnemy);
 
   const renderTeam = (title, list, teamClass) => {
-    const rows = list.map(c => {
-      const log = getLogEntry(c.id);
+    const entries = list.map(c => ({ c, log: getLogEntry(c.id) }));
+    const maxDamage = Math.max(0, ...entries.map(x => x.log.damage || 0));
+    const maxTaken = Math.max(0, ...entries.map(x => x.log.taken || 0));
+    const maxHeal = Math.max(0, ...entries.map(x => x.log.heal || 0));
+    const maxKills = Math.max(0, ...entries.map(x => x.log.kills || 0));
+    const bestClass = (value, max) => (value > 0 && value === max ? 'logs-best' : '');
+    const rows = entries.map(({ c, log }) => {
       const cls = c.isEnemy ? 'enc-target-enemy' : (isNpc(c) ? 'enc-target-npc' : 'enc-target-player');
+      const damage = log.damage || 0;
+      const taken = log.taken || 0;
+      const heal = log.heal || 0;
+      const kills = log.kills || 0;
       return `<tr>
         <td class="${cls}">${escapeHtml(c.name)}${isNpc(c) ? ' <span class="hint">(НИП)</span>' : ''}</td>
-        <td>${log.damage}</td>
-        <td>${log.heal}</td>
-        <td>${log.kills}</td>
+        <td class="${bestClass(damage, maxDamage)}">${damage}</td>
+        <td class="${bestClass(taken, maxTaken)}">${taken}</td>
+        <td class="${bestClass(heal, maxHeal)}">${heal}</td>
+        <td class="${bestClass(kills, maxKills)}">${kills}</td>
       </tr>`;
     }).join('');
     return `
@@ -1280,7 +1359,7 @@ function openLogsModal() {
         <div class="logs-team-title ${teamClass}">${title}</div>
         ${list.length ? `
           <table class="logs-table">
-            <thead><tr><th>Участник</th><th>Нанесено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
+            <thead><tr><th>Участник</th><th>Нанесено урона</th><th>Получено урона</th><th>Исцелено</th><th>Убийств</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         ` : `<div class="empty">Нет ${teamClass === 'enemies' ? 'врагов' : 'игроков'} в бою</div>`}
@@ -1357,13 +1436,44 @@ export function initEncounterHandlers() {
       const tile = e.target.closest('[data-aoe-target]');
       if (!tile) return;
       const id = tile.dataset.aoeTarget;
-      if (aoeSelectedIds.includes(id)) {
-        aoeSelectedIds = aoeSelectedIds.filter(x => x !== id);
+      if (!aoeSourceId) {
+        aoeSourceId = id;
       } else {
-        aoeSelectedIds.push(id);
+        const idx = aoeTargetIds.indexOf(id);
+        if (idx !== -1) {
+          aoeTargetIds.splice(idx, 1);
+          delete aoeTargetFlags[id];
+        } else {
+          aoeTargetIds.push(id);
+          aoeTargetFlags[id] = { saveSuccess: false, resist: false };
+        }
       }
       renderAoETargets();
     });
+  }
+  const aoeOptions = $('aoe-target-options');
+  if (aoeOptions) {
+    aoeOptions.addEventListener('change', (e) => {
+      const saveCb = e.target.closest('[data-aoe-save]');
+      if (saveCb) {
+        const id = saveCb.dataset.aoeSave;
+        if (!aoeTargetFlags[id]) aoeTargetFlags[id] = { saveSuccess: false, resist: false };
+        aoeTargetFlags[id].saveSuccess = saveCb.checked;
+        renderAoETargetOptions();
+        return;
+      }
+      const resistCb = e.target.closest('[data-aoe-resist]');
+      if (resistCb) {
+        const id = resistCb.dataset.aoeResist;
+        if (!aoeTargetFlags[id]) aoeTargetFlags[id] = { saveSuccess: false, resist: false };
+        aoeTargetFlags[id].resist = resistCb.checked;
+        renderAoETargetOptions();
+      }
+    });
+  }
+  const aoeDamageInput = $('aoe-damage-value');
+  if (aoeDamageInput) {
+    aoeDamageInput.addEventListener('input', renderAoETargetOptions);
   }
   const btnConfirmAoe = $('btn-confirm-aoe');
   if (btnConfirmAoe) btnConfirmAoe.addEventListener('click', confirmAoEDamage);

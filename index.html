@@ -95,8 +95,9 @@
   <div class="modal">
     <button class="modal-close" data-close>×</button>
     <h2>АОЕ урон</h2>
-    <div class="hint" style="margin-bottom: 4px;">Первое нажатие — источник АОЕ (белый), последующие — цели (розовые).</div>
+    <div class="hint" style="margin-bottom: 4px;">Первое нажатие — источник АОЕ (белый), последующие — цели (розовые). Повторное нажатие на источник делает его также целью.</div>
     <div id="aoe-targets-grid" class="aoe-grid"></div>
+    <div id="aoe-target-options" class="aoe-target-options"></div>
     <div class="field" style="margin-bottom: 12px;">
       <label for="aoe-damage-value">Значение урона</label>
       <input type="number" id="aoe-damage-value" min="1" step="1" placeholder="Введите урон">
@@ -412,7 +413,13 @@
     <button class="modal-close" data-close>×</button>
     <h2>Передать предмет</h2>
     <div id="inv-transfer-subtitle" class="hint"></div>
+    <div class="inv-transfer-qty-row">
+      <label for="inv-transfer-qty">Количество для передачи:</label>
+      <input type="number" id="inv-transfer-qty" min="1" step="1" value="1">
+      <span id="inv-transfer-remaining" class="hint"></span>
+    </div>
     <div id="inv-transfer-list" class="add-players-list" style="margin-top:10px;"></div>
+    <div class="error" id="inv-transfer-error"></div>
   </div>
 </div>
 

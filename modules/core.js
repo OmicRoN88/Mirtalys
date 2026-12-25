@@ -23,11 +23,11 @@ export function formatQty(n) {
 }
 
 export function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 export function escapeAttr(s) {
-  return String(s).replace(/"/g, '&quot;');
+  return String(s == null ? '' : s).replace(/"/g, '&quot;');
 }
 
 export function cssEscape(s) {
